@@ -1,0 +1,87 @@
+'use strict';
+/**
+ * ============================================================
+ *  config.js — PERSONALIZACIÓN DEL BOT
+ *  Cambia aquí TODO lo que quieras: nombre, dueño, prefijo,
+ *  imágenes, temática, claves de IA, etc.
+ *  Después de guardar, reinicia el bot (Ctrl+C y npm start).
+ * ============================================================
+ */
+
+require('dotenv').config();
+
+module.exports = {
+  // ---------- IDENTIDAD DEL BOT ----------
+  botName: 'Arima Kishou',
+  botTheme: 'El mejor bot de gestión del mundo y gratis', // personaje / temática (aparece en el menú)
+  creatorCredit: 'By Joji Fan x Friends',
+  presentationText: 'Soy Arima Kishou, el mejor bot de gestión del mundo y gratis',
+  ownerName: 'Joji Fan x Friends',
+  // Número del dueño SOLO dígitos, con código de país. Ej: 521234567890 (México)
+  // Déjalo vacío '' si aún no lo sabes; puedes ponerlo después y reiniciar.
+  ownerNumber: '',
+
+  // ---------- PREFIJO ----------
+  prefix: '.',
+
+  // ---------- IMÁGENES ----------
+  // Puedes poner: una ruta local ('./assets/menu.jpg') o una URL ('https://...')
+  // Si el archivo no existe, el bot enviará el texto sin imagen (sin romperse).
+  menuImage: './assets/menu.jpg',
+  welcomeImage: './assets/menu.jpg',
+  // Vídeo que el bot envía al entrar a un grupo donde es admin:
+  welcomeVideo: './assets/bienvenida.mp4',
+
+  // ---------- SESIÓN Y BASE DE DATOS ----------
+  sessionFolder: './session',
+  databaseFile: './data/db.json',
+
+  // ---------- CRÉDITOS ----------
+  startingCredits: 100,        // créditos con los que empieza cada usuario nuevo
+  creditsPerMessage: 2,        // créditos que ganas por escribir en el grupo
+  creditEarnCooldownSec: 60,   // espera entre ganancias por mensajes (anti-farming)
+  dailyReward: 75,             // recompensa de .diario
+  rouletteCooldownSec: 30,     // espera entre usos de .ruleta
+  rouletteDefaultBet: 10,      // apuesta por defecto si escribes solo .ruleta
+  rouletteMinBet: 5,
+  rouletteMaxBet: 500,
+
+  // ---------- ANTI-SPAM ----------
+  antiSpamEnabled: true,
+  spamWindowSec: 10,           // 5 mensajes en 10 segundos = spam
+  spamRepeatWindowSec: 60,     // 5 mensajes repetidos en 60 segundos = spam
+  spamThreshold: 5,
+  spamMuteMinutes: 5,
+
+  // ---------- FANTASMAS ----------
+  // Se considera fantasma quien nunca escribió o no escribe desde hace X días.
+  ghostInactiveDays: 7,
+
+  // ---------- IMÁGENES CON IA (.img) ----------
+  // OPCIÓN GRATUITA (recomendada, sin clave): Pollinations.
+  // No necesitas registrarte ni pegar ninguna clave: ya viene activada.
+  // Página: https://pollinations.ai
+  //
+  // OPCIÓN CON OPENAI (opcional, de pago): pega tu clave abajo o en .env
+  // Consíguela en: https://platform.openai.com/api-keys
+  // Pégala en:  openAiApiKey: 'sk-...'   o en el archivo .env (OPENAI_API_KEY=...)
+  // Si hay clave de OpenAI se usará OpenAI; si no, se usa la opción gratuita.
+  imageProvider: 'pollinations', // 'pollinations' (gratis) | 'openai'
+  openAiApiKey: process.env.OPENAI_API_KEY || '',
+  openAiImageModel: 'gpt-image-1',
+  openAiImageSize: '1024x1024',
+  pollinationsWidth: 512,
+  pollinationsHeight: 512,
+
+  // ---------- TIENDA (.tienda / .comprar) ----------
+  // precio en créditos. duracionDias: 0 = para siempre / 1 uso según el item.
+  shop: [
+    { id: 1, nombre: 'Pase VIP', precio: 500, duracionDias: 30, tipo: 'vip', descripcion: 'Insignia VIP junto a tu nombre por 30 días.' },
+    { id: 2, nombre: 'Pase Anti-Mute', precio: 800, duracionDias: 30, tipo: 'antimute', descripcion: 'Inmune a silencios (spam y manuales) por 30 días. El dueño sí puede mutearte.' },
+    { id: 3, nombre: 'Apodo personalizado', precio: 200, duracionDias: 0, tipo: 'apodo', descripcion: 'Cambia cómo te muestra el bot. Uso: .comprar 3 <tu apodo>' },
+    { id: 4, nombre: 'Título exclusivo', precio: 250, duracionDias: 0, tipo: 'titulo', descripcion: 'Un título especial junto a tu nombre. Uso: .comprar 4 <tu título>' },
+    { id: 5, nombre: 'Escudo anti-kick', precio: 600, duracionDias: 0, tipo: 'escudo', descripcion: 'Bloquea 1 expulsión. Se consume al usarse. No aplica contra el dueño.' },
+    { id: 6, nombre: 'Recompensa diaria x2', precio: 400, duracionDias: 7, tipo: 'doblediario', descripcion: 'Tu .diario da el doble durante 7 días.' },
+    { id: 7, nombre: 'Marco de perfil dorado', precio: 350, duracionDias: 0, tipo: 'marco', descripcion: 'Insignia dorada permanente junto a tu nombre.' },
+  ],
+};

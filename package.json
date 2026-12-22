@@ -1,0 +1,25 @@
+{
+  "name": "whatsapp-bot-espanol",
+  "version": "1.0.0",
+  "description": "Bot completo de WhatsApp en español con Baileys: créditos, ruleta, tienda, anti-spam, anti-links, fantasmas, stickers e imágenes IA. Emparejamiento por código de 8 dígitos.",
+  "main": "index.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "whatsapp",
+    "baileys",
+    "bot",
+    "whatsapp-bot"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@whiskeysockets/baileys": "^7.0.0",
+    "dotenv": "^16.4.5",
+    "pino": "^9.5.0"
+  }
+}
