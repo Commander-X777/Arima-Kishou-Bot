@@ -14,6 +14,22 @@ Todo el texto, los menús y los comandos están en **español**.
 
 ---
 
+## 🚀 Arranque rápido en los 3 terminales
+
+El mismo bot corre en **Termux**, **Cloud Shell** y **Docker**. Elige tu terminal:
+
+| Terminal | Para actualizar | Para arrancar |
+|---|---|---|
+| **Termux** (Android) | `cd ~/Arima-Kishou-Bot && git pull && npm install` | `npm start` |
+| **Cloud Shell** (Google/Azure) | `cd ~/Arima-Kishou-Bot && git pull && npm install` | `npm start` |
+| **Docker** (24/7) | `git pull && docker compose up -d --build` | `docker compose logs -f` |
+
+> - **No borres `session/`** en ningún terminal o tendrás que vincular de nuevo.
+> - Tu archivo `.env` (claves IA) es local: en Termux/Cloud Shell lo lee el bot directo; en Docker lo lee con `env_file` (ver sección Docker). **Nunca se sube a GitHub.**
+> - Si usas `start.sh`, el bot se reinicia solo si se cae: `bash start.sh`.
+
+---
+
 ## ⚠️ IMPORTANTE: instala las dependencias ANTES de arrancar
 
 Si no instalas las dependencias primero, el bot **fallará** (errores de `ffmpeg`, `convert`, `yt-dlp`, stickers que no se crean, canciones que no descargan, etc.).

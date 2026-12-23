@@ -10,6 +10,13 @@
 
 require('dotenv').config();
 
+// Limpia claves pegadas en .env con espacios o comillas accidentales,
+// para que la IA no falle por un error de tipeo al copiar la clave.
+function claveLimpia(valor) {
+  if (!valor) return '';
+  return String(valor).trim().replace(/^["']|["']$/g, '').trim();
+}
+
 module.exports = {
   // ---------- IDENTIDAD DEL BOT ----------
   botName: 'Arima Kishou',
@@ -71,7 +78,7 @@ module.exports = {
   // Pégala en:  openAiApiKey: 'sk-...'   o en el archivo .env (OPENAI_API_KEY=...)
   // Si hay clave de OpenAI se usará OpenAI; si no, se usa la opción gratuita.
   imageProvider: 'pollinations', // 'pollinations' (gratis) | 'openai'
-  openAiApiKey: process.env.OPENAI_API_KEY || '',
+  openAiApiKey: claveLimpia(process.env.OPENAI_API_KEY),
   openAiImageModel: 'gpt-image-1',
   openAiImageSize: '1024x1024',
   pollinationsWidth: 512,
@@ -91,9 +98,9 @@ module.exports = {
   //     ->  .env: LLM7_API_KEY=tu-token
   // - Pollinations gratis: https://enter.pollinations.ai/keys
   //     ->  .env: POLLINATIONS_API_KEY=tu-token
-  groqApiKey: process.env.GROQ_API_KEY || '',
-  llm7ApiKey: process.env.LLM7_API_KEY || '',
-  pollinationsApiKey: process.env.POLLINATIONS_API_KEY || '',
+  groqApiKey: claveLimpia(process.env.GROQ_API_KEY),
+  llm7ApiKey: claveLimpia(process.env.LLM7_API_KEY),
+  pollinationsApiKey: claveLimpia(process.env.POLLINATIONS_API_KEY),
   openAiChatModel: 'gpt-4o-mini',
   pollinationsChatModel: 'openai/gpt-5.4-nano',
 

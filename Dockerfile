@@ -9,11 +9,14 @@
 #    docker run -d --name arima-kishou --restart unless-stopped \
 #      -v $(pwd)/session:/app/session \
 #      -v $(pwd)/data:/app/data \
+#      --env-file .env \
 #      -e BOT_NUMBER=5215512345678 \
 #      arima-kishou
 #
 #  Ver logs / código de vinculación la primera vez:
 #    docker logs -f arima-kishou
+#  Nota: crea tu .env local (cp .env.example .env) para GROQ_API_KEY.
+#  Ese archivo está en .dockerignore y NUNCA entra a la imagen ni a GitHub.
 # ============================================================
 
 FROM node:22-bookworm-slim

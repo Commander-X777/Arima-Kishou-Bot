@@ -14,6 +14,11 @@ services:
     image: arima-kishou:latest
     container_name: arima-kishou
     restart: unless-stopped
+    # Si existe tu archivo .env local, Docker lo lee para las claves IA
+    # (GROQ_API_KEY, LLM7_API_KEY...). Ese archivo NUNCA se sube a GitHub.
+    env_file:
+      - path: .env
+        required: false
     environment:
       # Número de WhatsApp del bot SOLO la primera vez (código de 8 dígitos).
       # Déjalo vacío después de vincular; no borres ./session ni ./data.
