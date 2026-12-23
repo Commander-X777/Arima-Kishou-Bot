@@ -27,6 +27,7 @@ const config = require('./config');
 const DB = require('./lib/db');
 const { generarImagen } = require('./lib/image');
 const { aSticker, extraerAudioSticker } = require('./lib/sticker');
+const { buscarCancion, descargarCancion } = require('./lib/musica');
 const U = require('./lib/utils');
 
 // Multiprefijos: el bot responde a cualquiera de estos (config.prefixes)
@@ -190,6 +191,9 @@ function textoMenu() {
     `   _(también: responde a un mensaje con ${PREFIX}img)_`,
     `${PREFIX}sticker — Convierte una imagen en sticker`,
     `   _(responde a una imagen con ${PREFIX}sticker)_`,
+    `${PREFIX}play [canción] — Descarga y envía una canción 🎵`,
+    `${PREFIX}buscar [canción] — Busca una canción sin descargarla`,
+    `${PREFIX}cancion [canción] — Igual que ${PREFIX}play`,
     '',
     `💡 Escribe *${PREFIX}menu* cuando quieras ver esto de nuevo.`,
     '',
@@ -958,6 +962,66 @@ async function manejarMensaje(sock, msg) {
         console.error('⚠️ Error en .sticker:', e.message);
         await enviar(sock, remoteJid, `❌ Error al crear el sticker: ${e.message}\n\nEn Termux instala las herramientas:\npkg install ffmpeg imagemagick -y`);
       }
+      break;
+    }
+
+    // ---------- .play / .cancion ----------
+    case 'play':
+    case 'cancion':
+    case 'música':
+    case 'musica':
+    case 'song': {
+      const consulta = argsTexto.trim();
+      if (!consulta) {
+        await enviar(sock, remoteJid, `🎵 Escribe el nombre de la canción.\nEjemplo: ${PREFIX}play Bad Bunny Tití Me Preguntó`);
+        break;
+      }
+      const avisoPlay = await enviar(sock, remoteJid, `🔎 Buscando: “${U.cortar(consulta, 60)}”…`);
+      try {
+        const cancion = await descargarCancion(consulta);
+        const durTxt = cancion.duracionSeg ? ` ⏱️ ${Math.floor(cancion.duracionSeg / 60)}:${String(cancion.duracionSeg % 60).padStart(2, '0')}` : '';
+        await sock.sendMessage(remoteJid, {
+          audio: cancion.audio,
+          mimetype: 'audio/ogg; codecs=opus',
+          ptt: true,
+          fileName: `${cancion.titulo}.opus`,
+        });
+        await enviar(
+          sock, remoteJid,
+          `🎵 *${cancion.titulo}*${cancion.autor ? ` — ${cancion.autor}` : ''}${durTxt}${cancion.esPreview ? '\n\n_(Preview de 30 segundos — en tu teléfono con yt-dlp instalado se descarga la canción completa)_' : ''}\n_${config.creatorCredit || 'By Joji Fan x Friends'}_`
+        );
+      } catch (e) {
+        console.error('⚠️ Error en .play:', e.message);
+        await enviar(sock, remoteJid, `❌ No pude descargar la canción: ${e.message}\n\nSi en Termux falta la herramienta, instala:\npkg install python ffmpeg -y\npip install yt-dlp`);
+      }
+      void avisoPlay;
+      break;
+    }
+
+    // ---------- .buscar ----------
+    case 'buscar':
+    case 'search': {
+      const consultaB = argsTexto.trim();
+      if (!consultaB) {
+        await enviar(sock, remoteJid, `🔎 Escribe qué buscar.\nEjemplo: ${PREFIX}buscar Peso Pluma Ella Baila Sola`);
+        break;
+      }
+      const avisoBuscar = await enviar(sock, remoteJid, `🔎 Buscando: “${U.cortar(consultaB, 60)}”…`);
+      try {
+        const info = await buscarCancion(consultaB);
+        if (!info) {
+          await enviar(sock, remoteJid, '❌ No encontré ninguna canción con ese nombre. Intenta con otro texto.');
+          break;
+        }
+        const durTxt = info.duracionSeg ? `${Math.floor(info.duracionSeg / 60)}:${String(info.duracionSeg % 60).padStart(2, '0')}` : '—';
+        await enviar(
+          sock, remoteJid,
+          `🎵 *${info.titulo}*\n👤 ${info.autor || '—'}\n⏱️ Duración: ${durTxt}\n🔗 ${info.url}\n\nPara descargarla envía: *${PREFIX}play ${U.cortar(info.titulo, 40)}*`
+        );
+      } catch (e) {
+        await enviar(sock, remoteJid, `❌ Error al buscar: ${e.message}`);
+      }
+      void avisoBuscar;
       break;
     }
 
