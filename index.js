@@ -578,7 +578,7 @@ function textoAllMenu() {
     '',
     '*🛠️ UTILIDADES*',
     `${P}hd ${P}getpic ${P}pfp ${P}tourl ${P}video`,
-    '_( ${P}video manda el vídeo de presentación de Arima Kishou )_',
+    `_( ${P}video manda el vídeo de presentación de Arima Kishou )_`,
     '',
     `_${config.creatorCredit || 'By Joji Fan x Friends'}_`,
   ].join('\n');
