@@ -29,7 +29,19 @@ const { generarImagen } = require('./lib/image');
 const { aSticker, extraerAudioSticker } = require('./lib/sticker');
 const U = require('./lib/utils');
 
-const PREFIX = config.prefix || '.';
+// Multiprefijos: el bot responde a cualquiera de estos (config.prefixes)
+const PREFIXES = (Array.isArray(config.prefixes) && config.prefixes.length
+  ? config.prefixes
+  : [config.prefix || '.']).filter((x) => typeof x === 'string' && x.length > 0);
+const PREFIX = PREFIXES[0] || '.';
+function detectarPrefijo(texto) {
+  if (!texto) return null;
+  const ordenados = [...PREFIXES].sort((a, b) => b.length - a.length);
+  for (const pref of ordenados) {
+    if (String(texto).startsWith(pref)) return pref;
+  }
+  return null;
+}
 const db = new DB(path.resolve(config.databaseFile));
 
 // Memoria temporal (no se guarda en disco, se reconstruye sola)
@@ -144,7 +156,8 @@ function textoMenu() {
     `_${config.presentationText || config.botTheme}_`,
     '',
     `👑 Dueño: *${config.ownerName}*`,
-    `Prefijo: \`${PREFIX}\``,
+    `Prefijos: *${PREFIXES.join(' ')}*`,
+    `Puedes usar cualquiera: ${PREFIXES.map((pf) => pf + 'menu').join('  ')}`,
     '',
     '*📋 MENÚ PRINCIPAL*',
     '',
@@ -454,7 +467,7 @@ async function manejarMensaje(sock, msg) {
       msg.message.imageMessage?.caption ||
       msg.message.videoMessage?.caption ||
       '';
-    if (!String(textoPrevio).trim().startsWith(PREFIX)) return;
+    if (!detectarPrefijo(String(textoPrevio).trim())) return;
   }
 
   const textoCrudo =
@@ -464,7 +477,8 @@ async function manejarMensaje(sock, msg) {
     msg.message.videoMessage?.caption ||
     '';
   const texto = textoCrudo.trim();
-  const esComando = texto.startsWith(PREFIX);
+  const prefijoUsado = detectarPrefijo(texto);
+  const esComando = !!prefijoUsado;
   const user = db.getUser(sender, config.startingCredits);
 
   // ---- Contexto del grupo (si aplica) ----
@@ -529,10 +543,10 @@ async function manejarMensaje(sock, msg) {
   }
 
   // ---- Parseo del comando ----
-  const partes = texto.slice(PREFIX.length).trim().split(/\s+/);
+  const partes = texto.slice((prefijoUsado || PREFIX).length).trim().split(/\s+/);
   const comando = (partes[0] || '').toLowerCase();
   const args = partes.slice(1);
-  const argsTexto = texto.slice(PREFIX.length + (partes[0] || '').length).trim();
+  const argsTexto = texto.slice((prefijoUsado || PREFIX).length + (partes[0] || '').length).trim();
 
   const esAdmin = esGrupo ? esAdminDelGrupo(participantes, sender) : false;
   const esDuenioFlag = esDuenio(sender);
@@ -553,6 +567,18 @@ async function manejarMensaje(sock, msg) {
     case 'ayuda':
     case 'help': {
       await enviarConImagen(sock, remoteJid, config.menuImage, textoMenu());
+      break;
+    }
+
+    // ---------- .prefijos ----------
+    case 'prefijos':
+    case 'prefijo':
+    case 'prefix':
+    case 'prefixes': {
+      await enviar(
+        sock, remoteJid,
+        `✨ *Prefijos activos de ${config.botName}*\n\nPuedes usar cualquiera de estos prefijos:\n*${PREFIXES.join(' ')}*\n\nEjemplo (todos funcionan igual):\n${PREFIXES.map((pf) => pf + 'menu').join('\n')}\n\n_${config.creatorCredit || 'By Joji Fan x Friends'}_`
+      );
       break;
     }
 

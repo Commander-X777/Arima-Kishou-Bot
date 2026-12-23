@@ -22,7 +22,11 @@ module.exports = {
   ownerNumber: '',
 
   // ---------- PREFIJO ----------
-  prefix: '.',
+  // Multiprefijos: el bot responde a CUALQUIERA de estos prefijos.
+  // Ejemplos que funcionan igual: .menu  /menu  !menu  #menu  $menu
+  // El primero de la lista es el "principal" (el que se muestra en el menú).
+  prefixes: ['.', '/', '!', '#', '$', '%', '&', '*', '-', '+'],
+  prefix: '.', // compatibilidad: prefijo principal (debe coincidir con prefixes[0])
 
   // ---------- IMÁGENES ----------
   // Puedes poner: una ruta local ('./assets/menu.jpg') o una URL ('https://...')
