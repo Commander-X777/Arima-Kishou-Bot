@@ -120,16 +120,25 @@ function mensajeCit(citado) {
 }
 
 // Busca el media usable (imagen, video o sticker) en el mensaje actual
-// o en el respondido. Devuelve { media, tipo } o null.
+// o en el respondido. Devuelve { media, tipo, esCitada, stanzaId,
+// participant } o null. stanzaId/participant identifican el mensaje
+// citado original: hacen falta para pedir un enlace nuevo (reupload)
+// cuando el enlace temporal del media ya caducó.
 function buscarMediaMensaje(msg) {
   const actual = desenrollarMensaje(msg && msg.message);
-  if (actual.imageMessage) return { media: actual.imageMessage, tipo: 'image' };
-  if (actual.videoMessage) return { media: actual.videoMessage, tipo: 'video' };
+  if (actual.imageMessage) return { media: actual.imageMessage, tipo: 'image', esCitada: false };
+  if (actual.videoMessage) return { media: actual.videoMessage, tipo: 'video', esCitada: false };
   const ctx = actual.extendedTextMessage?.contextInfo;
   const citado = mensajeCit(ctx?.quotedMessage);
-  if (citado.imageMessage) return { media: citado.imageMessage, tipo: 'image' };
-  if (citado.videoMessage) return { media: citado.videoMessage, tipo: 'video' };
-  if (citado.stickerMessage) return { media: citado.stickerMessage, tipo: 'sticker' };
+  const datosCita = {
+    esCitada: true,
+    stanzaId: ctx?.stanzaId || '',
+    participant: ctx?.participant || ctx?.participantPn || '',
+    remoteJidAlt: ctx?.remoteJidAlt || '',
+  };
+  if (citado.imageMessage) return { media: citado.imageMessage, tipo: 'image', ...datosCita };
+  if (citado.videoMessage) return { media: citado.videoMessage, tipo: 'video', ...datosCita };
+  if (citado.stickerMessage) return { media: citado.stickerMessage, tipo: 'sticker', ...datosCita };
   // Respaldo: cualquier clave *Message con mimetype/url/mediaKey
   const origenes = [actual, citado];
   for (const org of origenes) {
@@ -137,7 +146,7 @@ function buscarMediaMensaje(msg) {
       const v = org[k];
       if (k.endsWith('Message') && v && (v.mimetype || v.url || v.mediaKey)) {
         const tipo = k.includes('video') ? 'video' : k.includes('sticker') ? 'sticker' : 'image';
-        return { media: v, tipo };
+        return { media: v, tipo, esCitada: org === citado, ...(org === citado ? datosCita : { esCitada: false }) };
       }
     }
   }
@@ -149,29 +158,57 @@ function buscarMediaMensaje(msg) {
 // (mmg.whatsapp.net) tal cual viene en el mensaje y NO lo renueva. Si ese
 // enlace ya caduco, WhatsApp responde 404/410 ("Failed to fetch stream")
 // y el sticker muere aunque ffmpeg este bien instalado.
-// sock.downloadMediaMessage si pide un enlace nuevo (reupload) ante
-// 404/410. Por eso aqui se reconstruye el mensaje completo y se descarga
-// con sock, con reintentos por si el enlace falla al primer intento.
-function construirMensajeMedia(media, tipo, msgOriginal) {
+// sock.downloadMediaMessage SOLO renueva el enlace si recibe el cuarto
+// argumento ctx = { reuploadRequest, logger } (verificado en Baileys
+// messages.js: sin ctx, ante 404/410 simplemente relanza el error).
+// Por eso aqui se reconstruye el mensaje completo (con el id real del
+// mensaje que trae el media: stanzaId si es citado) y se descarga con
+// sock + ctx, con reintentos por si el enlace falla al primer intento.
+function construirMensajeMedia(media, tipo, msgOriginal, encontrado) {
   const claveTipo = tipo === 'video' ? 'videoMessage' : tipo === 'sticker' ? 'stickerMessage' : 'imageMessage';
   const mensaje = { [claveTipo]: media };
   const key = msgOriginal && msgOriginal.key ? { ...msgOriginal.key } : { remoteJid: '', id: '' };
-  // reuploadRequest necesita el id real del mensaje que trae el media.
-  if (msgOriginal && msgOriginal.key && msgOriginal.key.id) key.id = msgOriginal.key.id;
+  // reuploadRequest necesita el id REAL del mensaje que trae el media:
+  // si el media venia citado, es el stanzaId de la cita (no el id del
+  // mensaje .sticker), y en grupos tambien el participant original.
+  if (encontrado && encontrado.esCitada) {
+    if (encontrado.stanzaId) key.id = encontrado.stanzaId;
+    if (encontrado.participant) key.participant = encontrado.participant;
+    if (encontrado.remoteJidAlt) key.remoteJidAlt = encontrado.remoteJidAlt;
+  }
   return { key, message: mensaje };
 }
 
-async function descargarMediaMensaje(media, tipo, sock, msgOriginal) {
+async function descargarMediaMensaje(media, tipo, sock, msgOriginal, encontrado) {
   let ultimoError = null;
   for (let intento = 1; intento <= 3; intento++) {
     try {
       if (sock && typeof sock.downloadMediaMessage === 'function' && msgOriginal) {
-        const mensajeCompleto = construirMensajeMedia(media, tipo, msgOriginal);
-        const buf = await sock.downloadMediaMessage(mensajeCompleto, 'buffer', {});
+        const mensajeCompleto = construirMensajeMedia(media, tipo, msgOriginal, encontrado);
+        const ctxDescarga = {
+          reuploadRequest: async (msg) => {
+            // Baileys 7.3 no expone sock.reuploadMedia. La renovacion se
+            // hace regenerando la URL desde directPath (no caduca) con
+            // mediaKey, usando el host vigente del socket.
+            console.log('🔄 Enlace caducado: regenerando URL desde directPath para el mensaje', msg?.key?.id || '(sin id)');
+            const contenido = msg?.message || {};
+            const claveTipo = Object.keys(contenido).find((k) => k.endsWith('Message')) || 'imageMessage';
+            const mediaViejo = contenido[claveTipo] || {};
+            const mediaNuevo = { ...mediaViejo };
+            if (mediaViejo.directPath && typeof sock.getMediaUrl === 'function') {
+              mediaNuevo.url = sock.getMediaUrl(mediaViejo.directPath);
+            }
+            return { key: msg.key, message: { [claveTipo]: mediaNuevo } };
+          },
+          logger: pino({ level: 'silent' }),
+        };
+        const buf = await sock.downloadMediaMessage(mensajeCompleto, 'buffer', {}, ctxDescarga);
         if (buf && buf.length) return buf;
         throw new Error('La descarga desde WhatsApp llegó vacía');
       }
-      const stream = await downloadContentFromMessage(media, tipo);
+      // Respaldo: si el media trae directPath, Baileys ya prefiere esa
+      // ruta sobre la url temporal (messages-media.js:714-728).
+      const stream = await downloadContentFromMessage(media, tipo, sock && typeof sock.getMediaUrl === 'function' ? {} : {});
       const chunks = [];
       for await (const chunk of stream) chunks.push(chunk);
       const buf = Buffer.concat(chunks);
@@ -179,7 +216,8 @@ async function descargarMediaMensaje(media, tipo, sock, msgOriginal) {
       throw new Error('La descarga desde WhatsApp llegó vacía');
     } catch (e) {
       ultimoError = e;
-      console.error(`⚠️  Descarga de media intento ${intento}/3 falló:`, e.message);
+      const statusTxt = e?.output?.statusCode ?? e?.status ?? '?';
+      console.error(`⚠️  Descarga de media intento ${intento}/3 falló [status ${statusTxt}]:`, e.message);
       if (intento < 3) await new Promise((r) => setTimeout(r, intento * 800));
     }
   }
@@ -1483,7 +1521,7 @@ async function manejarMensaje(sock, msg) {
         const encontrado = buscarMediaMensaje(msg);
         let bufferMedia = null;
         if (encontrado) {
-          bufferMedia = await descargarMediaMensaje(encontrado.media, encontrado.tipo, sock, msg);
+          bufferMedia = await descargarMediaMensaje(encontrado.media, encontrado.tipo, sock, msg, encontrado);
         }
 
         if (!bufferMedia || bufferMedia.length === 0) {
@@ -2472,7 +2510,7 @@ async function manejarMensaje(sock, msg) {
       try {
         const encontradoS = buscarMediaMensaje(msg);
         let bufferS = null;
-        if (encontradoS) bufferS = await descargarMediaMensaje(encontradoS.media, encontradoS.tipo, sock, msg);
+        if (encontradoS) bufferS = await descargarMediaMensaje(encontradoS.media, encontradoS.tipo, sock, msg, encontradoS);
         if (!bufferS) { await enviar(sock, remoteJid, `🖼️ Responde a una imagen/video/sticker con ${PREFIX}s`); break; }
         const esVideoS = encontradoS && encontradoS.tipo === 'video';
         let audioS = null;
@@ -2517,7 +2555,7 @@ async function manejarMensaje(sock, msg) {
       if (!packA) { await enviar(sock, remoteJid, `📦 Ese pack no existe. Crea uno con ${PREFIX}newpack [nombre]`); break; }
       const encontradoA = buscarMediaMensaje(msg);
       let bufferA = null;
-      if (encontradoA) bufferA = await descargarMediaMensaje(encontradoA.media, encontradoA.tipo, sock, msg);
+      if (encontradoA) bufferA = await descargarMediaMensaje(encontradoA.media, encontradoA.tipo, sock, msg, encontradoA);
       if (!bufferA) { await enviar(sock, remoteJid, `📦 Responde a una imagen/video/sticker con ${PREFIX}addsticker ${idPackA}`); break; }
       const webpA = await aSticker(bufferA);
       packA.stickers.push(webpA.toString('base64'));
