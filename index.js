@@ -37,7 +37,29 @@ const mem = {
   spam: {},          // clave -> [{ts, texto}]
   confirmaciones: {},// groupJid:sender -> { accion, target, expira }
   stickerPendiente: {}, // groupJid:sender -> { buffer, expira }
+  gruposCache: {},   // groupJid -> { meta, ts } (evita pedir los datos a WhatsApp en cada mensaje)
+  imagenesCache: {}, // ruta/url -> Buffer (el menú se envía al instante)
 };
+const GRUPO_CACHE_MS = 5 * 60 * 1000; // 5 minutos
+
+async function obtenerMetaGrupo(sock, groupJid, forzar = false) {
+  const ahora = Date.now();
+  const cache = mem.gruposCache[groupJid];
+  if (!forzar && cache && (ahora - cache.ts) < GRUPO_CACHE_MS && cache.meta) {
+    return cache.meta;
+  }
+  const meta = await sock.groupMetadata(groupJid).catch(() => (cache ? cache.meta : null));
+  if (meta) mem.gruposCache[groupJid] = { meta, ts: ahora };
+  return meta;
+}
+
+async function imagenCacheada(src) {
+  if (!src) return null;
+  if (mem.imagenesCache[src]) return mem.imagenesCache[src];
+  const buf = await U.cargarImagen(src);
+  if (buf) mem.imagenesCache[src] = buf;
+  return buf;
+}
 
 // ---------------- Utilidades de envío ----------------
 async function enviar(sock, jid, texto, opciones = {}) {
@@ -45,7 +67,7 @@ async function enviar(sock, jid, texto, opciones = {}) {
 }
 
 async function enviarConImagen(sock, jid, imagen, texto, opciones = {}) {
-  const buf = await U.cargarImagen(imagen);
+  const buf = await imagenCacheada(imagen);
   if (buf) {
     return sock.sendMessage(jid, { image: buf, caption: texto, ...opciones });
   }
@@ -366,14 +388,14 @@ async function connectToWhatsApp() {
     try {
       const { id: groupJid, participants, action } = update;
       const g = db.getGroup(groupJid);
-      const meta = await sock.groupMetadata(groupJid).catch(() => null);
+      const meta = await obtenerMetaGrupo(sock, groupJid).catch(() => null);
       for (const p of participants) {
         const userJid = U.normJid(p.id);
         const botJidRaw = sock.user?.id ? U.normJid(sock.user.id) : '';
         const botJid = botJidRaw.includes('@') ? botJidRaw : botJidRaw + '@s.whatsapp.net';
         if (action === 'add' && botJid && botJidRaw && U.sameUser(userJid, botJid)) {
           try {
-            const meta2 = await sock.groupMetadata(groupJid).catch(() => null);
+            const meta2 = await obtenerMetaGrupo(sock, groupJid, true).catch(() => null);
             const soyAdmin = meta2 ? esAdminDelGrupo(meta2.participants || [], botJid) : true;
             if (soyAdmin || !meta2) {
               await enviarPresentacionBot(sock, groupJid);
@@ -402,6 +424,8 @@ async function connectToWhatsApp() {
         }
       }
       void meta;
+      // Refrescar caché para los próximos mensajes
+      obtenerMetaGrupo(sock, groupJid, true).catch(() => {});
     } catch (e) {
       console.error('⚠️  Error en group-participants.update:', e.message);
     }
@@ -437,7 +461,7 @@ async function manejarMensaje(sock, msg) {
   let participantes = [];
   if (esGrupo) {
     grupo = db.getGroup(remoteJid);
-    meta = await sock.groupMetadata(remoteJid).catch(() => null);
+    meta = await obtenerMetaGrupo(sock, remoteJid).catch(() => null);
     participantes = meta?.participants || [];
 
     // Actividad + créditos por escribir (en grupo)
@@ -489,8 +513,7 @@ async function manejarMensaje(sock, msg) {
   }
 
   if (!esComando) {
-    db.save();
-    return;
+    return; // los créditos/actividad se guardan solos cada pocos segundos
   }
 
   // ---- Parseo del comando ----
@@ -711,7 +734,7 @@ async function manejarMensaje(sock, msg) {
       const res = girarRuleta(apuesta);
       user.creditos += res.cambio;
       if (user.creditos < 0) user.creditos = 0;
-      db.save();
+      db.saveNow();
       const saldo = res.cambio >= 0
         ? `🎉 *+${res.cambio}* créditos`
         : `💸 *${res.cambio}* créditos`;
@@ -747,7 +770,7 @@ async function manejarMensaje(sock, msg) {
       if (db.hasItem(sender, 'doblediario')) recompensa *= 2;
       user.creditos += recompensa;
       user.ultimoDiario = ahora;
-      db.save();
+      db.saveNow();
       await enviar(sock, remoteJid, `📅 *Recompensa diaria:* +${recompensa} créditos${db.hasItem(sender, 'doblediario') ? ' (¡doble por tu pase! 🎁)' : ''}\n💰 Saldo: *${user.creditos}* créditos`);
       break;
     }
