@@ -1018,9 +1018,10 @@ async function manejarMensaje(sock, msg) {
     case 'allmenu':
     case 'menucompleto':
     case 'comandos': {
-      // El pie de foto de WhatsApp corta ~1024 caracteres, por eso la lista
-      // completa (~1800) va en mensaje de texto aparte, sin truncarse.
-      await enviarConImagen(sock, remoteJid, config.menuImage, textoMenuCorto());
+      // Menú largo con VÍDEO: primero el vídeo de presentación (con su
+      // pie corto) y luego la lista completa en texto aparte, porque el
+      // pie de foto/vídeo de WhatsApp corta ~1024 caracteres.
+      await enviarPresentacionBot(sock, remoteJid);
       await enviar(sock, remoteJid, textoAllMenu());
       break;
     }
