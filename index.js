@@ -427,7 +427,9 @@ async function connectToWhatsApp() {
   });
 
   sock.ev.on('messages.upsert', async ({ messages, type }) => {
-    if (type !== 'notify') return;
+    // 'notify' = mensajes nuevos en vivo. 'append' = historial/recientes:
+    // tus propios mensajes a veces solo llegan como append, por eso se aceptan.
+    if (type !== 'notify' && type !== 'append') return;
     for (const msg of messages) {
       try {
         await manejarMensaje(sock, msg);
@@ -571,6 +573,21 @@ function cooldownRestante(ultimo, segundos) {
 // ---------------- Manejador principal de mensajes ----------------
 async function manejarMensaje(sock, msg) {
   if (!msg.message) return;
+  // Depuracion: muestra tus mensajes propios para confirmar que llegan y se reconocen
+  if (msg.key.fromMe) {
+    const txtDbg =
+      msg.message.conversation ||
+      msg.message.extendedTextMessage?.text ||
+      msg.message.imageMessage?.caption ||
+      msg.message.videoMessage?.caption ||
+      '';
+    console.log(
+      '📩 Mensaje propio → de:', msg.key.remoteJid,
+      '| participante:', msg.key.participant || '-',
+      '| alt:', msg.key.participantAlt || msg.key.remoteJidAlt || '-',
+      '| texto:', JSON.stringify(String(txtDbg).slice(0, 60))
+    );
+  }
   const remoteJid = msg.key.remoteJid;
   if (!remoteJid) return;
   const esGrupo = remoteJid.endsWith('@g.us');
