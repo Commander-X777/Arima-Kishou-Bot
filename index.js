@@ -1492,12 +1492,14 @@ async function manejarMensaje(sock, msg) {
       try {
         const cancion = await descargarCancion(consulta);
         const durTxt = cancion.duracionSeg ? ` ⏱️ ${Math.floor(cancion.duracionSeg / 60)}:${String(cancion.duracionSeg % 60).padStart(2, '0')}` : '';
-        // Audio NORMAL (sin ptt): en WhatsApp sale como archivo de audio
-        // reenviable y guardable, no como nota de voz. Con titulo/nombre.
+        // Audio NORMAL guardable: MP3 + audio/mpeg + ptt:false explicito.
+        // (Con Ogg Opus WhatsApp lo muestra como nota de voz aunque no
+        // lleve ptt:true. Por eso la descarga ahora es MP3.)
         await sock.sendMessage(remoteJid, {
           audio: cancion.audio,
-          mimetype: 'audio/ogg; codecs=opus',
-          fileName: `${cancion.titulo || 'cancion'}.ogg`,
+          mimetype: 'audio/mpeg',
+          ptt: false,
+          fileName: `${cancion.titulo || 'cancion'}.mp3`,
           caption: `🎵 ${cancion.titulo || ''}${cancion.autor ? ` — ${cancion.autor}` : ''}`,
         });
         await enviar(
@@ -1605,8 +1607,8 @@ async function manejarMensaje(sock, msg) {
       try {
         const { buffer, ext } = await Descargas.descargarMedia(urlMedia, esAudio ? 'audio' : 'video');
         if (esAudio) {
-          // Audio NORMAL (sin ptt): reenviable y guardable como archivo.
-          await sock.sendMessage(remoteJid, { audio: buffer, mimetype: 'audio/ogg; codecs=opus', fileName: `audio.${ext || 'ogg'}` });
+          // Audio NORMAL guardable: MP3 + audio/mpeg + ptt:false (no nota de voz).
+          await sock.sendMessage(remoteJid, { audio: buffer, mimetype: 'audio/mpeg', ptt: false, fileName: `audio.${ext || 'mp3'}` });
         } else {
           await sock.sendMessage(remoteJid, { video: buffer, caption: `⬇️ Aquí está tu video\n_${config.creatorCredit || 'By Joji Fan x Friends'}_` });
         }
@@ -1625,7 +1627,7 @@ async function manejarMensaje(sock, msg) {
       const avisoMp3 = await enviar(sock, remoteJid, '⏳ Descargando audio…');
       try {
         const { buffer, ext } = await Descargas.descargarMedia(urlMp3, 'audio');
-        await sock.sendMessage(remoteJid, { audio: buffer, mimetype: 'audio/ogg; codecs=opus', fileName: `cancion.${ext || 'opus'}` });
+        await sock.sendMessage(remoteJid, { audio: buffer, mimetype: 'audio/mpeg', ptt: false, fileName: `cancion.${ext || 'mp3'}` });
       } catch (e) {
         await enviar(sock, remoteJid, `❌ No pude descargar el audio: ${e.message}`);
       }
