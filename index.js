@@ -370,6 +370,54 @@ function objetivoDe(msg, texto) {
   return null;
 }
 
+// Objetivo completo: devuelve { pn, lid, principal } para guardar mutes por
+// ambas claves (telefono y LID), porque en Baileys v7 un mismo usuario llega
+// unas veces como @s.whatsapp.net y otras como @lid.
+function objetivoCompleto(msg, texto) {
+  const m = mensajeInterno(msg);
+  const ctx =
+    m.extendedTextMessage?.contextInfo ||
+    m.imageMessage?.contextInfo ||
+    m.videoMessage?.contextInfo ||
+    m.documentMessage?.contextInfo ||
+    null;
+  let pn = null;
+  let lid = null;
+  const tomar = (jid) => {
+    if (!jid) return;
+    const n = U.normJid(jid);
+    if (n.endsWith('@s.whatsapp.net')) pn = pn || n;
+    else if (n.endsWith('@lid')) lid = lid || n;
+    else if (!lid) lid = n;
+  };
+  tomar(ctx?.participantPn);
+  tomar(ctx?.participant);
+  const mencionados = ctx?.mentionedJid || [];
+  const altM = ctx?.mentionedJidAlt || [];
+  if (mencionados.length) {
+    tomar(altM[0]);
+    tomar(mencionados[0]);
+  }
+  if (!pn && !lid) {
+    const t = objetivoDe(msg, texto);
+    tomar(t);
+  }
+  return { pn, lid, principal: pn || lid };
+}
+
+function clavesDeUsuario(sock, target, participantes) {
+  const claves = new Set();
+  if (target) claves.add(U.normJid(target));
+  const lista = Array.isArray(participantes) ? participantes : [];
+  const p = lista.find((x) =>
+    [x.id, x.lid, x.phoneNumber].filter(Boolean).some((y) => U.sameUser(y, target))
+  );
+  if (p) {
+    [p.id, p.lid, p.phoneNumber].filter(Boolean).forEach((y) => claves.add(U.normJid(y)));
+  }
+  return [...claves].filter(Boolean);
+}
+
 // ---------------- Arranque / conexión ----------------
 async function pedirNumero() {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
@@ -769,10 +817,11 @@ async function manejarMensaje(sock, msg) {
       user.ultimaGanancia = ahora;
     }
 
-    // ¿Está muteado?
-    const muteExpira = db.muteInfo(remoteJid, sender);
+    // ¿Está muteado? (se busca por telefono PN y por LID, da igual el formato)
+    const muteExpira =
+      db.muteInfo(remoteJid, sender) ?? db.muteInfo(remoteJid, senderAlt);
     const estaMuteado = muteExpira !== null && muteExpira !== undefined;
-    if (estaMuteado && !esDuenio(sender, sock, senderAlt)) {
+    if (estaMuteado && !soyDuenio) {
       if (!esHistorial) await borrarMensaje(sock, msg);
       // Si el mute era temporal y ya expiró, muteInfo ya lo limpió.
       return;
@@ -780,7 +829,7 @@ async function manejarMensaje(sock, msg) {
 
     // Anti-spam (solo si el anti-spam global está activo y no es admin/dueño)
     const esAdmin = esAdminDelGrupo(participantes, sender, senderAlt);
-    if (!esHistorial && config.antiSpamEnabled && !esAdmin && !esDuenio(sender, sock, senderAlt) && !db.hasItem(sender, 'antimute')) {
+    if (!esHistorial && config.antiSpamEnabled && !esAdmin && !soyDuenio && !db.hasItem(sender, 'antimute')) {
       if (detectarSpam(remoteJid, sender, texto)) {
         const minutos = config.spamMuteMinutes || 5;
         db.mutear(remoteJid, sender, minutos);
@@ -795,7 +844,7 @@ async function manejarMensaje(sock, msg) {
     }
 
     // Anti-links (configurable por grupo, solo admins lo activan)
-    if (!esHistorial && grupo.antilink && texto && U.tieneLink(texto) && !esAdmin && !esDuenio(sender, sock, senderAlt)) {
+    if (!esHistorial && grupo.antilink && texto && U.tieneLink(texto) && !esAdmin && !soyDuenio) {
       await borrarMensaje(sock, msg);
       await enviar(
         sock, remoteJid,
@@ -1036,8 +1085,15 @@ async function manejarMensaje(sock, msg) {
       if (U.sameUser(target, sender) && !esDuenioFlag) { await enviar(sock, remoteJid, '⚠️ No puedes silenciarte a ti mismo.'); break; }
       if (esDuenio(target, sock)) { await enviar(sock, remoteJid, '👑 No puedo silenciar al dueño del bot.'); break; }
       if (esAdminDelGrupo(participantes, target) && !esDuenioFlag) { await enviar(sock, remoteJid, '🛡️ No puedes silenciar a un admin del grupo.'); break; }
-      db.mutear(remoteJid, target, 0); // permanente hasta .unmute
-      await enviar(sock, remoteJid, `🔇 @${U.jidNumber(target)} fue silenciado. Sus mensajes se borrarán automáticamente.\nPara quitarlo: ${PREFIX}unmute @usuario`, { mentions: [target] });
+      // Guardar el silencio por telefono (PN) y por LID a la vez
+      const objC = objetivoCompleto(msg, texto);
+      const clavesM = new Set([
+        ...clavesDeUsuario(sock, target, participantes),
+        objC.pn,
+        objC.lid,
+      ].filter(Boolean).map((x) => U.normJid(x)));
+      for (const cl of clavesM) db.mutear(remoteJid, cl, 0); // permanente hasta .unmute
+      await enviar(sock, remoteJid, `🔇 @${U.jidNumber(target)} fue silenciado. Sus mensajes se borrarán automáticamente.\nPara quitarlo: ${PREFIX}unmute @usuario (o responde a su mensaje con ${PREFIX}unmute)`, { mentions: [target] });
       break;
     }
 
@@ -1046,7 +1102,15 @@ async function manejarMensaje(sock, msg) {
       if (await soloAdmin()) break;
       const target = objetivoDe(msg, texto);
       if (!target) { await enviar(sock, remoteJid, `⚠️ Menciona a un usuario o responde a su mensaje: ${PREFIX}unmute @usuario`); break; }
-      db.desmutear(remoteJid, target);
+      const objU = objetivoCompleto(msg, texto);
+      const clavesU = new Set([
+        ...clavesDeUsuario(sock, target, participantes),
+        objU.pn,
+        objU.lid,
+        senderAlt,
+      ].filter(Boolean).map((x) => U.normJid(x)));
+      // Tambien limpiar cualquier clave guardada que sea el mismo numero/LID
+      for (const cl of clavesU) db.desmutear(remoteJid, cl);
       await enviar(sock, remoteJid, `🔊 @${U.jidNumber(target)} ya no está silenciado.`, { mentions: [target] });
       break;
     }
