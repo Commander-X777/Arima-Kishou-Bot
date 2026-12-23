@@ -500,7 +500,7 @@ function textoAllMenu() {
   return [
     `*✨ ${config.botName} — MENÚ COMPLETO ✨*`,
     `_${config.presentationText || config.botTheme}_`,
-    `Prefijos: *${PREFIXES.join(' ')}* · Escribe ${P}menu para el menú corto`,
+    `Prefijos: *${PREFIXES.join(' ')}* · ${P}menu y ${P}allmenu muestran este menú completo`,
     '',
     '*🎌 ANIME*',
     `${P}hug ${P}kiss ${P}pat ${P}slap ${P}punch ${P}bite ${P}dance ${P}cry ${P}laugh ${P}angry ${P}sad ${P}happy ${P}blush ${P}wave ${P}wink ${P}kill ${P}bully ${P}cuddle ${P}snuggle ${P}love ${P}shy ${P}sleep ${P}eat ${P}run ${P}scared ${P}bored ${P}clap ${P}coffee ${P}sing ${P}tickle ${P}scream ${P}push ${P}jump ${P}stare ${P}comfort ${P}blowkiss ${P}kisscheek ${P}highfive ${P}handhold ${P}bonk ${P}lick`,
@@ -540,7 +540,8 @@ function textoAllMenu() {
     `${P}sticker ${P}s ${P}toimg ${P}setmeta ${P}newpack ${P}addsticker ${P}packlist ${P}delsticker`,
     '',
     '*🛠️ UTILIDADES*',
-    `${P}hd ${P}getpic ${P}pfp ${P}tourl`,
+    `${P}hd ${P}getpic ${P}pfp ${P}tourl ${P}video`,
+    '_( ${P}video manda el vídeo de presentación de Arima Kishou )_',
     '',
     `_${config.creatorCredit || 'By Joji Fan x Friends'}_`,
   ].join('\n');
@@ -733,11 +734,12 @@ async function manejarMensaje(sock, msg) {
       break;
     }
 
-    // ---------- .menu ----------
+    // ---------- .menu (menu completo con todas las categorias) ----------
     case 'menu':
     case 'ayuda':
-    case 'help': {
-      await enviarConImagen(sock, remoteJid, config.menuImage, textoMenu());
+    case 'help':
+    case 'allmenu': {
+      await enviarConImagen(sock, remoteJid, config.menuImage, textoAllMenu());
       break;
     }
 
@@ -1192,12 +1194,6 @@ async function manejarMensaje(sock, msg) {
       break;
     }
 
-    // ---------- .allmenu ----------
-    case 'allmenu':
-    case 'menucompleto': {
-      await enviarConImagen(sock, remoteJid, config.menuImage, textoAllMenu());
-      break;
-    }
 
     // ---------- .infobot / .status / .report ----------
     case 'infobot':
