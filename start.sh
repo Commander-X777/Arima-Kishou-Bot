@@ -1,14 +1,15 @@
-#!/data/data/com.termux/files/usr/bin/bash
+#!/usr/bin/env bash
 # ============================================================
-#  start.sh — Arranca el bot en Termux (y en Linux)
-#  Uso:  bash start.sh        o        ./start.sh
+#  start.sh — Arranca Arima Kishou en Termux, Linux y Cloud Shell
+#  Uso:  bash start.sh
 #  Si se cae, este script lo reinicia solo cada 5 segundos.
 # ============================================================
 cd "$(dirname "$0")" || exit 1
+export PATH="$HOME/.local/bin:$PATH"
 
 while true; do
   echo "=================================================="
-  echo "  Iniciando el bot...  ($(date '+%Y-%m-%d %H:%M:%S'))"
+  echo "  Iniciando Arima Kishou...  ($(date '+%Y-%m-%d %H:%M:%S'))"
   echo "=================================================="
   node index.js
   codigo=$?

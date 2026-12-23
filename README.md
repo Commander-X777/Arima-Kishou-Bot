@@ -41,6 +41,10 @@ sudo apt install -y nodejs npm git ffmpeg imagemagick python3 python3-pip
 pip3 install yt-dlp
 ```
 
+### ✅ En Cloud Shell (Google / Azure)
+
+Ya trae `git`, `node` y `python`. Instala `yt-dlp` con `pip install --user yt-dlp` y `ffmpeg` en `~/.local/bin` (pasos completos en la sección **Cloud Shell** abajo).
+
 ### ✅ En la nube (Docker)
 
 El `Dockerfile` ya instala `ffmpeg` e `imagemagick` automáticamente. Solo faltaría `yt-dlp` si quieres descargas:
@@ -135,6 +139,53 @@ cd Arima-Kishou-Bot
 npm install
 npm start
 ```
+
+## ☁️ Instalación en Cloud Shell (Google Cloud Shell y Azure Cloud Shell)
+
+Cloud Shell ya trae `git`, `node` y `python`, pero **no deja usar `sudo apt` libremente**. Por eso las dependencias del sistema (`ffmpeg`, `imagemagick`, `yt-dlp`) se instalan con `pip`/`npm` dentro de tu usuario. Sigue estos pasos en la terminal de Cloud Shell:
+
+### Google Cloud Shell (shell.cloud.google.com)
+
+```bash
+# 1) Dependencias (sin sudo, en tu usuario)
+pip install --user yt-dlp
+mkdir -p ~/.local/bin
+curl -fsSL https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz -o /tmp/ffmpeg.tar.xz
+tar -xf /tmp/ffmpeg.tar.xz -C /tmp
+cp /tmp/ffmpeg-*-amd64-static/ffmpeg /tmp/ffmpeg-*-amd64-static/ffprobe ~/.local/bin/
+export PATH="$HOME/.local/bin:$PATH"
+
+# 2) Descarga e instala el bot
+git clone https://github.com/Commander-X777/Arima-Kishou-Bot.git
+cd Arima-Kishou-Bot
+npm install
+npm start
+```
+
+### Azure Cloud Shell (portal.azure.com → Cloud Shell → Bash)
+
+```bash
+pip install --user yt-dlp
+mkdir -p ~/.local/bin
+curl -fsSL https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz -o /tmp/ffmpeg.tar.xz
+tar -xf /tmp/ffmpeg.tar.xz -C /tmp
+cp /tmp/ffmpeg-*-amd64-static/ffmpeg /tmp/ffmpeg-*-amd64-static/ffprobe ~/.local/bin/
+export PATH="$HOME/.local/bin:$PATH"
+git clone https://github.com/Commander-X777/Arima-Kishou-Bot.git
+cd Arima-Kishou-Bot
+npm install
+npm start
+```
+
+> - `imagemagick` (`convert`) puede no estar disponible en Cloud Shell: los stickers básicos funcionan con `ffmpeg`; si un comando de imagen falla, instala ImageMagick en un VPS/Termux.
+> - **Ojo con la sesión:** Cloud Shell cierra la terminal tras ~20 min de inactividad y al cerrar la pestaña. Para que el bot no se caiga, déjalo en segundo plano:
+>
+> ```bash
+> nohup bash start.sh > bot.log 2>&1 &
+> tail -f bot.log
+> ```
+>
+> Para 24/7 de verdad usa Termux con el teléfono encendido o un VPS/Docker (sección siguiente).
 
 ## ☁️ Instalación en la nube 24/7 (Docker)
 
