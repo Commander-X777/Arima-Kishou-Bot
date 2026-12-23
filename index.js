@@ -26,7 +26,7 @@ const {
 const config = require('./config');
 const DB = require('./lib/db');
 const { generarImagen } = require('./lib/image');
-const { aSticker } = require('./lib/sticker');
+const { aSticker, extraerAudioSticker } = require('./lib/sticker');
 const U = require('./lib/utils');
 
 const PREFIX = config.prefix || '.';
@@ -916,7 +916,18 @@ async function manejarMensaje(sock, msg) {
           await enviar(sock, remoteJid, `✅ Imagen recibida (${Math.round(bufferMedia.length / 1024)} KB). Convirtiendo…`);
         }
         const webp = await aSticker(bufferMedia);
-        await sock.sendMessage(remoteJid, { sticker: webp });
+        // Si venia de un VIDEO con sonido, el sticker suena igual que el video
+        const esVideo = !!(msg.message.videoMessage || citado?.videoMessage);
+        let audioSticker = null;
+        if (esVideo) {
+          audioSticker = await extraerAudioSticker(bufferMedia).catch(() => null);
+        }
+        if (audioSticker) {
+          await sock.sendMessage(remoteJid, { sticker: webp, sound: audioSticker });
+          await enviar(sock, remoteJid, '🔊 Sticker con audio creado (con el sonido del video).');
+        } else {
+          await sock.sendMessage(remoteJid, { sticker: webp });
+        }
       } catch (e) {
         console.error('⚠️ Error en .sticker:', e.message);
         await enviar(sock, remoteJid, `❌ Error al crear el sticker: ${e.message}\n\nEn Termux instala las herramientas:\npkg install ffmpeg imagemagick -y`);
