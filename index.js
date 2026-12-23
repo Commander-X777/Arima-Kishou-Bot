@@ -28,6 +28,10 @@ const DB = require('./lib/db');
 const { generarImagen } = require('./lib/image');
 const { aSticker, extraerAudioSticker } = require('./lib/sticker');
 const { buscarCancion, descargarCancion } = require('./lib/musica');
+const Anime = require('./lib/anime');
+const Descargas = require('./lib/descargas');
+const Gacha = require('./lib/gacha');
+const { responderIA } = require('./lib/ia');
 const U = require('./lib/utils');
 
 // Multiprefijos: el bot responde a cualquiera de estos (config.prefixes)
@@ -430,7 +434,11 @@ async function connectToWhatsApp() {
           db.marcarSaludado(groupJid, userJid);
           if (!g.bienvenida) continue;
           const nombre = p.notify || p.name || U.jidNumber(userJid);
+          const textoPersonal = g.bienvenidaTexto
+            ? String(g.bienvenidaTexto).replace(/@usuario/g, '@' + U.jidNumber(userJid)).replace(/\[grupo\]/g, meta?.subject || 'el grupo')
+            : null;
           const texto =
+            textoPersonal ||
             `👋 ¡Bienvenido/a al grupo, *${nombre}*! @${U.jidNumber(userJid)}\n\n` +
             `Soy *${config.botName}* (${config.botTheme}).\n` +
             `Escribe *${PREFIX}menu* para ver todo lo que puedo hacer. 🎉`;
@@ -450,6 +458,81 @@ async function connectToWhatsApp() {
   });
 
   return sock;
+}
+
+// ---------------- Helpers de comandos extendidos ----------------
+function fmtNum(n) {
+  return Math.floor(n || 0).toLocaleString('es-ES');
+}
+
+function fmtDur(ms) {
+  if (!ms || ms <= 0) return 'listo';
+  const s = Math.floor(ms / 1000);
+  if (s < 60) return s + 's';
+  const m = Math.floor(s / 60);
+  if (m < 60) return m + 'm ' + (s % 60) + 's';
+  return Math.floor(m / 60) + 'h ' + (m % 60) + 'm';
+}
+
+function packIdDe(nombre) {
+  return String(nombre || 'mi-pack').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'mi-pack';
+}
+
+function textoAllMenu() {
+  const P = PREFIX;
+  return [
+    `*✨ ${config.botName} — MENÚ COMPLETO ✨*`,
+    `_${config.presentationText || config.botTheme}_`,
+    `Prefijos: *${PREFIXES.join(' ')}* · Escribe ${P}menu para el menú corto`,
+    '',
+    '*🎌 ANIME*',
+    `${P}hug ${P}kiss ${P}pat ${P}slap ${P}punch ${P}bite ${P}dance ${P}cry ${P}laugh ${P}angry ${P}sad ${P}happy ${P}blush ${P}wave ${P}wink ${P}kill ${P}bully ${P}cuddle ${P}snuggle ${P}love ${P}shy ${P}sleep ${P}eat ${P}run ${P}scared ${P}bored ${P}clap ${P}coffee ${P}sing ${P}tickle ${P}scream ${P}push ${P}jump ${P}stare ${P}comfort ${P}blowkiss ${P}kisscheek ${P}highfive ${P}handhold ${P}bonk ${P}lick`,
+    '_(Alias: /morder /triste /feliz /amor /timido /comer /correr /aburrido /cafe /beso)_',
+    '',
+    '*⬇️ DESCARGAS*',
+    `${P}tiktok [link] ${P}facebook ${P}instagram ${P}play [canción] ${P}play2 ${P}mp3 ${P}mp4 ${P}spotify`,
+    '_(También: /tt /fb /ig /reel /sp)_',
+    '',
+    '*💰 ECONOMÍA*',
+    `${P}balance ${P}daily ${P}work ${P}steal ${P}slot ${P}ruleta ${P}coinflip ${P}ppt ${P}fish ${P}hunt ${P}mine ${P}crime ${P}pay ${P}deposit ${P}withdraw ${P}baltop ${P}math`,
+    '_(Alias: /bal /diario /w /robar /rt /cf /cazar /dep)_',
+    '',
+    '*🎴 GACHA*',
+    `${P}roll ${P}claim ${P}harem ${P}sell ${P}trade ${P}vote ${P}waifusboard`,
+    '_(Alias: /rw /c /vender /cambiar /votar)_',
+    '',
+    '*👥 GRUPO*',
+    `${P}promote ${P}demote ${P}warn ${P}warns ${P}delwarn ${P}mute ${P}unmute ${P}kick ${P}tag ${P}hidetag ${P}groupinfo ${P}topmensajes ${P}welcome ${P}goodbye ${P}antilink ${P}adminonly ${P}economy ${P}gacha ${P}setwelcome ${P}setgpname ${P}setgpdesc ${P}closet ${P}open`,
+    '',
+    '*🤖 IA*',
+    `${P}ia [pregunta] ${P}chatgpt ${P}nano [descripción de imagen]`,
+    '',
+    '*ℹ️ INFO*',
+    `${P}menu ${P}allmenu ${P}help ${P}ping ${P}infobot ${P}status ${P}report`,
+    '',
+    '*👤 PERFIL*',
+    `${P}profile ${P}level ${P}count ${P}marry ${P}divorce ${P}setdescription ${P}setbirth ${P}setgenre`,
+    '',
+    '*🔎 BÚSQUEDA*',
+    `${P}pinterest ${P}imagen ${P}img ${P}ytsearch ${P}search ${P}tiktoksearch ${P}wikipedia`,
+    '',
+    '*🔌 SOCKETS (sub-bots)*',
+    `${P}code ${P}qr ${P}bots ${P}join ${P}setbotname ${P}setbanner ${P}setpfp ${P}leave ${P}reload`,
+    '',
+    '*🏷️ STICKERS*',
+    `${P}sticker ${P}s ${P}toimg ${P}setmeta ${P}newpack ${P}addsticker ${P}packlist ${P}delsticker`,
+    '',
+    '*🛠️ UTILIDADES*',
+    `${P}hd ${P}getpic ${P}pfp ${P}tourl`,
+    '',
+    `_${config.creatorCredit || 'By Joji Fan x Friends'}_`,
+  ].join('\n');
+}
+
+function cooldownRestante(ultimo, segundos) {
+  const espera = segundos * 1000;
+  const resta = espera - (Date.now() - (ultimo || 0));
+  return resta > 0 ? resta : 0;
 }
 
 // ---------------- Manejador principal de mensajes ----------------
@@ -496,6 +579,13 @@ async function manejarMensaje(sock, msg) {
 
     // Actividad + créditos por escribir (en grupo)
     db.registrarActividad(remoteJid, sender);
+    const xpRes = db.sumarXP(sender, 1);
+    if (xpRes.subio) {
+      const uXp = db.getUser(sender, config.startingCredits);
+      uXp.creditos += 50;
+      db.saveNow();
+      await enviar(sock, remoteJid, `🎉 @${U.jidNumber(sender)} ¡subió al *nivel ${xpRes.nivel}* y ganó +50 créditos!`, { mentions: [sender] });
+    }
     const ahora = Date.now();
     if (ahora - (user.ultimaGanancia || 0) >= (config.creditEarnCooldownSec || 60) * 1000) {
       user.creditos += config.creditsPerMessage || 2;
@@ -546,6 +636,21 @@ async function manejarMensaje(sock, msg) {
     return; // los créditos/actividad se guardan solos cada pocos segundos
   }
 
+  // ---- Votos rápidos sí/no (sistema /vote) ----
+  if (esGrupo && (texto === 'sí' || texto === 'si' || texto === 'no')) {
+    const votosG = db.getVotosGrupo(remoteJid);
+    const abierto = Object.entries(votosG).find(([, v]) => v.expira > Date.now());
+    if (abierto) {
+      const [votoId, voto] = abierto;
+      const lista = texto === 'no' ? voto.no : voto.si;
+      if (!lista.includes(sender)) lista.push(sender);
+      db.saveNow();
+      await enviar(sock, remoteJid, `🗳️ Voto registrado: *${voto.si.length} sí* · *${voto.no.length} no*\n_${voto.autor}_`);
+      void votoId;
+    }
+    return;
+  }
+
   // ---- Parseo del comando ----
   const partes = texto.slice((prefijoUsado || PREFIX).length).trim().split(/\s+/);
   const comando = (partes[0] || '').toLowerCase();
@@ -564,6 +669,42 @@ async function manejarMensaje(sock, msg) {
     if (!esAdmin && !esDuenioFlag) { await enviar(sock, remoteJid, '🛡️ Solo los administradores del grupo pueden usar este comando.'); return true; }
     return false;
   };
+
+  // ---- Respuesta al reto de matemáticas (.math) ----
+  if (mem.respuestaMath && mem.respuestaMath.grupo === remoteJid && Date.now() < mem.respuestaMath.expira) {
+    const numResp = parseInt(texto.replace(/[^0-9-]/g, ''), 10);
+    if (!Number.isNaN(numResp) && /^-?\d+$/.test(texto.trim())) {
+      if (numResp === mem.respuestaMath.respuesta) {
+        user.creditos += 25;
+        db.saveNow();
+        await enviar(sock, remoteJid, `🧮 ¡Correcto! +25 créditos 🎉`);
+      } else {
+        await enviar(sock, remoteJid, `🧮 ¡Ups! La respuesta era *${mem.respuestaMath.respuesta}*.`);
+      }
+      mem.respuestaMath = null;
+      return;
+    }
+  }
+  if (mem.respuestaMath && Date.now() >= mem.respuestaMath.expira) mem.respuestaMath = null;
+
+  // ---- Bloqueos por grupo (adminonly / gacha / economía) ----
+  if (esGrupo && grupo && grupo.adminOnly && !esAdmin && !esDuenioFlag) {
+    const libres = ['ping', 'menu', 'ayuda', 'prefijos'];
+    if (!libres.includes(comando)) {
+      await enviar(sock, remoteJid, '🔒 Este grupo está en modo *solo-admins*: solo ellos pueden usar comandos ahora.');
+      return;
+    }
+  }
+  const comandosGacha = ['roll', 'rw', 'claim', 'c', 'harem', 'miswaifus', 'sell', 'vender', 'trade', 'cambiar', 'buychar', 'buyc', 'tiendawaifus', 'wshop', 'givechar', 'regalar', 'winfo', 'charinfo', 'wimage', 'charimage', 'waifusboard', 'topwaifus'];
+  const comandosEconomia = ['balance', 'bal', 'work', 'w', 'steal', 'rob', 'robar', 'slot', 'coinflip', 'cf', 'ppt', 'fish', 'pescar', 'hunt', 'cazar', 'mine', 'minar', 'crime', 'delito', 'pay', 'givecoins', 'deposit', 'dep', 'withdraw', 'baltop', 'economyboard', 'cooldowns', 'math', 'matematicas'];
+  if (esGrupo && grupo && grupo.gachaOn === false && comandosGacha.includes(comando)) {
+    await enviar(sock, remoteJid, '🎴 El gacha está desactivado en este grupo.');
+    return;
+  }
+  if (esGrupo && grupo && grupo.economiaOn === false && comandosEconomia.includes(comando)) {
+    await enviar(sock, remoteJid, '💰 La economía está desactivada en este grupo.');
+    return;
+  }
 
   switch (comando) {
     // ---------- .menu ----------
@@ -1022,6 +1163,1057 @@ async function manejarMensaje(sock, msg) {
         await enviar(sock, remoteJid, `❌ Error al buscar: ${e.message}`);
       }
       void avisoBuscar;
+      break;
+    }
+
+    // ---------- .allmenu ----------
+    case 'allmenu':
+    case 'menucompleto': {
+      await enviarConImagen(sock, remoteJid, config.menuImage, textoAllMenu());
+      break;
+    }
+
+    // ---------- .infobot / .status / .report ----------
+    case 'infobot':
+    case 'info': {
+      const upMin = Math.floor((Date.now() - mem.inicio) / 60000);
+      await enviar(sock, remoteJid,
+        `🤖 *${config.botName}*\n_${config.presentationText || ''}_\n\n👑 Dueño: *${config.ownerName}*\n⚡ Prefijos: ${PREFIXES.join(' ')}\n⏱️ Activo desde hace ${upMin} min.\n👥 Usuarios registrados: *${Object.keys(db.data.usuarios).length}*\n🏷️ Packs de stickers: *${Object.keys(db.data.packs).length}*\n\n_${config.creatorCredit || 'By Joji Fan x Friends'}_`);
+      break;
+    }
+    case 'status': {
+      const upMin2 = Math.floor((Date.now() - mem.inicio) / 60000);
+      await enviar(sock, remoteJid, `🟢 *Estado del bot*\n⏱️ Tiempo activo: ${upMin2} min.\n💾 Base de datos: ${fmtNum(Object.keys(db.data.usuarios).length)} usuarios\n🔌 Sockets/sub-bots activos: *${mem.sockets ? Object.keys(mem.sockets).length : 0}*`);
+      break;
+    }
+    case 'report':
+    case 'reporte': {
+      const motivoRep = argsTexto.trim();
+      if (!motivoRep) { await enviar(sock, remoteJid, `⚠️ Escribe el motivo: ${PREFIX}report [texto]`); break; }
+      await enviar(sock, remoteJid, `🚨 *Reporte enviado al dueño*\n👤 @${U.jidNumber(sender)}\n💬 ${U.cortar(motivoRep, 200)}\n\nGracias por avisar.`, { mentions: [sender] });
+      break;
+    }
+
+    // ---------- ANIME (reacciones) ----------
+    case 'hug': case 'kiss': case 'pat': case 'slap': case 'punch': case 'bite': case 'morder':
+    case 'dance': case 'cry': case 'laugh': case 'angry': case 'sad': case 'triste':
+    case 'happy': case 'feliz': case 'blush': case 'wave': case 'wink': case 'kill':
+    case 'bully': case 'cuddle': case 'snuggle': case 'love': case 'amor': case 'shy':
+    case 'timido': case 'sleep': case 'eat': case 'comer': case 'run': case 'correr':
+    case 'scared': case 'bored': case 'aburrido': case 'clap': case 'coffee': case 'cafe':
+    case 'sing': case 'tickle': case 'scream': case 'push': case 'jump': case 'stare':
+    case 'comfort': case 'blowkiss': case 'kisscheek': case 'beso': case 'highfive':
+    case 'handhold': case 'bonk': case 'lick': {
+      const aliasMap = { morder: 'bite', triste: 'sad', feliz: 'happy', amor: 'love', timido: 'shy', comer: 'eat', correr: 'run', aburrido: 'bored', cafe: 'coffee', beso: 'kisscheek' };
+      const accion = aliasMap[comando] || comando;
+      const def = Anime.ACCIONES[accion];
+      const targetA = objetivoDe(msg, texto);
+      const nombreA = nombreVisible(user, msg.pushName || U.jidNumber(sender));
+      const nombreB = targetA ? '@' + U.jidNumber(targetA) : 'a alguien';
+      const frase = def ? def[1].replace('{a}', nombreA).replace('{b}', nombreB) : `✨ ${nombreA} hizo ${accion} con ${nombreB}`;
+      const gif = def ? await Anime.gifDeAccion(accion).catch(() => null) : null;
+      if (gif) {
+        await sock.sendMessage(remoteJid, { video: gif, gifPlayback: true, caption: frase, mentions: targetA ? [targetA] : [] });
+      } else {
+        await enviar(sock, remoteJid, frase, targetA ? { mentions: [targetA] } : {});
+      }
+      break;
+    }
+
+    // ---------- DESCARGAS (media) ----------
+    case 'tiktok': case 'tt': case 'facebook': case 'fb': case 'instagram': case 'ig':
+    case 'reel': case 'mp4': case 'play2': case 'spotify': case 'sp': {
+      const esAudio = ['play2', 'mp4'].includes(comando) ? comando === 'play2' : false;
+      const esSpotify = comando === 'spotify' || comando === 'sp';
+      let urlMedia = (args[0] || '').trim();
+      if (!urlMedia) {
+        const citadoTxt = msg.message?.extendedTextMessage?.contextInfo?.quotedMessage;
+        urlMedia = citadoTxt?.conversation || citadoTxt?.extendedTextMessage?.text || '';
+      }
+      if (!urlMedia || !/^https?:\/\//i.test(urlMedia)) {
+        await enviar(sock, remoteJid, `⬇️ Pega el link del video.\nEjemplo: ${PREFIX}tiktok https://www.tiktok.com/@usuario/video/123\n${esSpotify ? 'En Spotify pega el link de la canción/track.' : ''}`);
+        break;
+      }
+      const avisoDl = await enviar(sock, remoteJid, '⏳ Descargando… puede tardar un poco.');
+      try {
+        const { buffer, ext } = await Descargas.descargarMedia(urlMedia, esAudio ? 'audio' : 'video');
+        if (esAudio) {
+          await sock.sendMessage(remoteJid, { audio: buffer, mimetype: 'audio/ogg; codecs=opus', ptt: true, fileName: `audio.${ext || 'opus'}` });
+        } else {
+          await sock.sendMessage(remoteJid, { video: buffer, caption: `⬇️ Aquí está tu video\n_${config.creatorCredit || 'By Joji Fan x Friends'}_` });
+        }
+      } catch (e) {
+        await enviar(sock, remoteJid, `❌ No pude descargar eso: ${e.message}\n\nSi en Termux falta la herramienta:\npkg install python ffmpeg -y\npip install yt-dlp`);
+      }
+      void avisoDl;
+      break;
+    }
+    case 'mp3': {
+      let urlMp3 = (args[0] || '').trim();
+      if (!urlMp3 || !/^https?:\/\//i.test(urlMp3)) {
+        await enviar(sock, remoteJid, `🎵 Pega el link (YouTube/Spotify/etc.).\nEjemplo: ${PREFIX}mp3 https://www.youtube.com/watch?v=...`);
+        break;
+      }
+      const avisoMp3 = await enviar(sock, remoteJid, '⏳ Descargando audio…');
+      try {
+        const { buffer, ext } = await Descargas.descargarMedia(urlMp3, 'audio');
+        await sock.sendMessage(remoteJid, { audio: buffer, mimetype: 'audio/ogg; codecs=opus', fileName: `cancion.${ext || 'opus'}` });
+      } catch (e) {
+        await enviar(sock, remoteJid, `❌ No pude descargar el audio: ${e.message}`);
+      }
+      void avisoMp3;
+      break;
+    }
+
+    // ---------- ECONOMÍA ----------
+    case 'balance': case 'bal': case 'creditos2': {
+      const quien = objetivoDe(msg, texto) || sender;
+      const uB = db.getUser(quien, config.startingCredits);
+      const bB = db.getBanco(quien);
+      await enviar(sock, remoteJid, `💰 *Balance de @${U.jidNumber(quien)}*\n💵 Efectivo: *${fmtNum(uB.creditos)}*\n🏦 Banco: *${fmtNum(bB.deposito)}*\n💎 Total: *${fmtNum(uB.creditos + bB.deposito)}* créditos`, { mentions: [quien] });
+      break;
+    }
+    case 'work': case 'w': case 'trabajar': {
+      const bW = db.getBanco(sender);
+      const restaW = cooldownRestante(bW.ultimaRecompensa, 60);
+      if (restaW > 0) { await enviar(sock, remoteJid, `💼 Descansa un poco. Vuelve a trabajar en *${fmtDur(restaW)}*.`); break; }
+      const trabajos = ['repartiste pizzas 🍕', 'limpiaste casas 🧹', 'vendiste limonada 🍋', 'paseaste perros 🐶', 'arreglaste celulares 📱', 'fuiste mesero/a 🍽️'];
+      const pagoW = 30 + Math.floor(Math.random() * 70);
+      bW.ultimaRecompensa = Date.now();
+      user.creditos += pagoW;
+      db.saveNow();
+      await enviar(sock, remoteJid, `💼 Trabajaste: ${trabajos[Math.floor(Math.random() * trabajos.length)]}\n💰 Ganaste *+${pagoW}* créditos. Saldo: *${fmtNum(user.creditos)}*`);
+      break;
+    }
+    case 'steal': case 'rob': case 'robar': {
+      const targetR = objetivoDe(msg, texto);
+      if (!targetR || U.sameUser(targetR, sender)) { await enviar(sock, remoteJid, `🥷 Menciona a quién robar: ${PREFIX}steal @usuario`); break; }
+      const bR = db.getBanco(sender);
+      const restaR = cooldownRestante(bR.ultimoDelito, 120);
+      if (restaR > 0) { await enviar(sock, remoteJid, `🥷 Estás escondido. Puedes robar de nuevo en *${fmtDur(restaR)}*.`); break; }
+      const victima = db.getUser(targetR, config.startingCredits);
+      bR.ultimoDelito = Date.now();
+      if (victima.creditos < 20 || Math.random() < 0.35) {
+        const multa = Math.min(30, user.creditos);
+        user.creditos -= multa;
+        db.saveNow();
+        await enviar(sock, remoteJid, `🚨 ¡Te atraparon robando a @${U.jidNumber(targetR)}! Pagaste *-${multa}* de multa.`, { mentions: [targetR] });
+      } else {
+        const montoR = Math.max(10, Math.floor(victima.creditos * (0.1 + Math.random() * 0.2)));
+        victima.creditos -= montoR;
+        user.creditos += montoR;
+        db.saveNow();
+        await enviar(sock, remoteJid, `🥷 ¡Robo exitoso! Le quitaste *${fmtNum(montoR)}* créditos a @${U.jidNumber(targetR)}.`, { mentions: [targetR] });
+      }
+      break;
+    }
+    case 'slot': {
+      const ahoraS = Date.now();
+      const restaS = cooldownRestante(user.ultimaRuleta || 0, 10);
+      if (restaS > 0) { await enviar(sock, remoteJid, `🎰 Espera *${fmtDur(restaS)}* para jugar de nuevo.`); break; }
+      let apuestaS = parseInt((args[0] || '').replace(/\D/g, ''), 10) || 10;
+      apuestaS = Math.max(5, Math.min(500, apuestaS));
+      if (user.creditos < apuestaS) { await enviar(sock, remoteJid, `💸 Créditos insuficientes (apuesta: ${apuestaS}).`); break; }
+      const simbolos = ['🍒', '🍋', '🍊', '🍇', '🔔', '💎', '⭐'];
+      const filaS = [0, 1, 2].map(() => simbolos[Math.floor(Math.random() * simbolos.length)]);
+      user.ultimaRuleta = ahoraS;
+      let cambioS = -apuestaS;
+      let resultadoS = 'Sin suerte.';
+      if (filaS[0] === filaS[1] && filaS[1] === filaS[2]) {
+        const multS = filaS[0] === '⭐' ? 10 : filaS[0] === '💎' ? 5 : 3;
+        cambioS = apuestaS * multS - apuestaS;
+        resultadoS = `¡TRIPLE! ${filaS[0]} x${multS}`;
+      } else if (filaS[0] === filaS[1] || filaS[1] === filaS[2] || filaS[0] === filaS[2]) {
+        cambioS = Math.floor(apuestaS * 0.5);
+        resultadoS = '¡Pareja! Recuperas la mitad.';
+      }
+      user.creditos += cambioS;
+      if (user.creditos < 0) user.creditos = 0;
+      db.saveNow();
+      await enviar(sock, remoteJid, `🎰 *SLOT*\n[ ${filaS.join(' | ')} ]\n${resultadoS}\n${cambioS >= 0 ? '🎉 +' : '💸 '}${cambioS} créditos · Saldo: *${fmtNum(user.creditos)}*`);
+      break;
+    }
+    case 'coinflip': case 'cf': {
+      let apuestaC = parseInt((args[0] || '').replace(/\D/g, ''), 10) || 10;
+      apuestaC = Math.max(5, Math.min(500, apuestaC));
+      if (user.creditos < apuestaC) { await enviar(sock, remoteJid, '💸 Créditos insuficientes.'); break; }
+      const eleccionC = (args[1] || '').toLowerCase();
+      const lado = Math.random() < 0.5 ? 'cara' : 'cruz';
+      const ganoC = !eleccionC || eleccionC === lado;
+      user.creditos += ganoC ? apuestaC : -apuestaC;
+      if (user.creditos < 0) user.creditos = 0;
+      db.saveNow();
+      await enviar(sock, remoteJid, `🪙 Cayó *${lado}*. ${ganoC ? `🎉 ¡Ganaste +${apuestaC}!` : `💸 Perdiste -${apuestaC}.`} Saldo: *${fmtNum(user.creditos)}*`);
+      break;
+    }
+    case 'ppt': {
+      const opcionesP = ['piedra', 'papel', 'tijera'];
+      const miaP = (args[0] || '').toLowerCase();
+      if (!opcionesP.includes(miaP)) { await enviar(sock, remoteJid, `✊✋✌️ Elige: ${PREFIX}ppt piedra|papel|tijera`); break; }
+      const suyaP = opcionesP[Math.floor(Math.random() * 3)];
+      let ganaP = 20;
+      let resP = '🤝 ¡Empate! +0';
+      if ((miaP === 'piedra' && suyaP === 'tijera') || (miaP === 'papel' && suyaP === 'piedra') || (miaP === 'tijera' && suyaP === 'papel')) resP = `🎉 ¡Ganaste +${ganaP}!`;
+      else if (miaP !== suyaP) { ganaP = -10; resP = `💸 Perdiste -10.`; }
+      else ganaP = 0;
+      user.creditos = Math.max(0, user.creditos + ganaP);
+      db.saveNow();
+      await enviar(sock, remoteJid, `✊✋✌️ Tú: *${miaP}* vs Bot: *${suyaP}*\n${resP} Saldo: *${fmtNum(user.creditos)}*`);
+      break;
+    }
+    case 'fish': case 'pescar': {
+      const bF = db.getBanco(sender);
+      const restaF = cooldownRestante(bF.ultimoPesca, 45);
+      if (restaF > 0) { await enviar(sock, remoteJid, `🎣 Espera *${fmtDur(restaF)}* para pescar de nuevo.`); break; }
+      const peces = ['🐟 una sardina', '🐠 un pez payaso', '🦈 ¡un tiburón!', '🐙 un pulpo', '🦞 una langosta', '👢 ¡una bota vieja!'];
+      const pagoF = 15 + Math.floor(Math.random() * 85);
+      bF.ultimoPesca = Date.now();
+      user.creditos += pagoF;
+      db.saveNow();
+      await enviar(sock, remoteJid, `🎣 Pescaste ${peces[Math.floor(Math.random() * peces.length)]}.\n💰 Vendiste la pesca por *+${pagoF}* créditos.`);
+      break;
+    }
+    case 'hunt': case 'cazar': {
+      const bH = db.getBanco(sender);
+      const restaH = cooldownRestante(bH.ultimoPesca, 60);
+      if (restaH > 0) { await enviar(sock, remoteJid, `🏹 Espera *${fmtDur(restaH)}* para cazar de nuevo.`); break; }
+      const presas = ['🐇 un conejo', '🦌 un venado', '🐗 un jabalí', '🦊 un zorro', '🐻 ¡un oso!'];
+      const pagoH = 20 + Math.floor(Math.random() * 90);
+      bH.ultimoPesca = Date.now();
+      user.creditos += pagoH;
+      db.saveNow();
+      await enviar(sock, remoteJid, `🏹 Cazaste ${presas[Math.floor(Math.random() * presas.length)]}.\n💰 *+${pagoH}* créditos.`);
+      break;
+    }
+    case 'mine': case 'minar': {
+      const bM = db.getBanco(sender);
+      const restaM = cooldownRestante(bM.ultimoMinado, 60);
+      if (restaM > 0) { await enviar(sock, remoteJid, `⛏️ La mina está ocupada. Vuelve en *${fmtDur(restaM)}*.`); break; }
+      const materiales = ['🪨 carbón', '🪙 cobre', '🥈 plata', '🥇 oro', '💎 ¡un diamante!'];
+      const pagoM = 25 + Math.floor(Math.random() * 100);
+      bM.ultimoMinado = Date.now();
+      user.creditos += pagoM;
+      db.saveNow();
+      await enviar(sock, remoteJid, `⛏️ Minaste ${materiales[Math.floor(Math.random() * materiales.length)]}.\n💰 *+${pagoM}* créditos.`);
+      break;
+    }
+    case 'crime': case 'delito': {
+      const bC = db.getBanco(sender);
+      const restaC = cooldownRestante(bC.ultimoDelito, 90);
+      if (restaC > 0) { await enviar(sock, remoteJid, `🚔 La policía te está buscando. Espera *${fmtDur(restaC)}*.`); break; }
+      bC.ultimoDelito = Date.now();
+      if (Math.random() < 0.4) {
+        const multaC = Math.min(40, user.creditos);
+        user.creditos -= multaC;
+        db.saveNow();
+        await enviar(sock, remoteJid, `🚨 ¡Te atraparon! Multa de *-${multaC}* créditos.`);
+      } else {
+        const botinC = 40 + Math.floor(Math.random() * 110);
+        user.creditos += botinC;
+        db.saveNow();
+        await enviar(sock, remoteJid, `🕶️ ¡Delito perfecto! Botín: *+${botinC}* créditos.`);
+      }
+      break;
+    }
+    case 'pay': case 'givecoins': case 'pagar': {
+      const targetP = objetivoDe(msg, texto);
+      const montoP = parseInt((args.join(' ').match(/\d+/) || ['0'])[0], 10);
+      if (!targetP || !montoP) { await enviar(sock, remoteJid, `💸 Uso: ${PREFIX}pay @usuario [cantidad]`); break; }
+      if (U.sameUser(targetP, sender)) { await enviar(sock, remoteJid, '💸 No puedes pagarte a ti mismo.'); break; }
+      if (user.creditos < montoP) { await enviar(sock, remoteJid, '💸 Créditos insuficientes.'); break; }
+      const destinoP = db.getUser(targetP, config.startingCredits);
+      user.creditos -= montoP;
+      destinoP.creditos += montoP;
+      db.saveNow();
+      await enviar(sock, remoteJid, `💸 @${U.jidNumber(sender)} pagó *${fmtNum(montoP)}* créditos a @${U.jidNumber(targetP)}.`, { mentions: [sender, targetP] });
+      break;
+    }
+    case 'deposit': case 'dep': {
+      const montoD = parseInt((args[0] || '').replace(/\D/g, ''), 10) || user.creditos;
+      const montoOk = Math.max(0, Math.min(user.creditos, montoD));
+      if (!montoOk) { await enviar(sock, remoteJid, '🏦 No tienes créditos para depositar.'); break; }
+      user.creditos -= montoOk;
+      db.getBanco(sender).deposito += montoOk;
+      db.saveNow();
+      await enviar(sock, remoteJid, `🏦 Depositaste *${fmtNum(montoOk)}*. Banco: *${fmtNum(db.getBanco(sender).deposito)}*`);
+      break;
+    }
+    case 'withdraw': case 'retirar': {
+      const bW2 = db.getBanco(sender);
+      const montoW = parseInt((args[0] || '').replace(/\D/g, ''), 10) || bW2.deposito;
+      const montoOkW = Math.max(0, Math.min(bW2.deposito, montoW));
+      if (!montoOkW) { await enviar(sock, remoteJid, '🏦 Tu banco está vacío.'); break; }
+      bW2.deposito -= montoOkW;
+      user.creditos += montoOkW;
+      db.saveNow();
+      await enviar(sock, remoteJid, `🏦 Retiraste *${fmtNum(montoOkW)}*. Efectivo: *${fmtNum(user.creditos)}*`);
+      break;
+    }
+    case 'baltop': case 'economyboard': {
+      const ranking = Object.entries(db.data.usuarios)
+        .map(([jid, u]) => ({ jid, total: u.creditos + (db.data.banco[jid]?.deposito || 0) }))
+        .sort((a, b) => b.total - a.total).slice(0, 10);
+      if (!ranking.length) { await enviar(sock, remoteJid, '🏆 Aún no hay nadie en el ranking.'); break; }
+      const lineasB = ['*🏆 TOP DE CRÉDITOS*', ''];
+      ranking.forEach((r, i) => lineasB.push(`${i + 1}. @${U.jidNumber(r.jid)} — ${fmtNum(r.total)}`));
+      await enviar(sock, remoteJid, lineasB.join('\n'), { mentions: ranking.map((r) => r.jid) });
+      break;
+    }
+    case 'cooldowns': {
+      const bCd = db.getBanco(sender);
+      await enviar(sock, remoteJid,
+        `⏳ *Tus tiempos de espera*\n💼 Trabajo: ${fmtDur(cooldownRestante(bCd.ultimaRecompensa, 60))}\n🎣 Pesca: ${fmtDur(cooldownRestante(bCd.ultimoPesca, 45))}\n🏹 Caza: ${fmtDur(cooldownRestante(bCd.ultimoPesca, 60))}\n⛏️ Mina: ${fmtDur(cooldownRestante(bCd.ultimoMinado, 60))}\n🥷 Robo/delito: ${fmtDur(cooldownRestante(bCd.ultimoDelito, 120))}\n🎰 Ruleta: ${fmtDur(cooldownRestante(user.ultimaRuleta, config.rouletteCooldownSec || 30))}\n📅 Diario: ${fmtDur(cooldownRestante(user.ultimoDiario, 86400))}`);
+      break;
+    }
+    case 'math': case 'matematicas': {
+      const aM = 2 + Math.floor(Math.random() * 20);
+      const bM = 2 + Math.floor(Math.random() * 20);
+      const ops = ['+', '-', '×'];
+      const opM = ops[Math.floor(Math.random() * ops.length)];
+      const respM = opM === '+' ? aM + bM : opM === '-' ? aM - bM : aM * bM;
+      mem.respuestaMath = { respuesta: respM, expira: Date.now() + 30000, grupo: remoteJid };
+      await enviar(sock, remoteJid, `🧮 Resuelve rápido (tienes 30s y ganas +25):\n*${aM} ${opM} ${bM} = ?*`);
+      break;
+    }
+
+    // ---------- GACHA ----------
+    case 'roll': case 'rw': case 'rollwaifu': {
+      const gR = db.getGacha(sender);
+      const restaGR = cooldownRestante(gR.cooldown, 60);
+      if (restaGR > 0) { await enviar(sock, remoteJid, `🎴 Espera *${fmtDur(restaGR)}* para otro roll.`); break; }
+      if (user.creditos < 50) { await enviar(sock, remoteJid, '💸 Necesitas 50 créditos por roll. Gana con .diario o .work.'); break; }
+      user.creditos -= 50;
+      gR.cooldown = Date.now();
+      const pers = Gacha.rollPersonaje();
+      if (!gR.waifus[pers.nombre]) gR.waifus[pers.nombre] = { cantidad: 0, valor: pers.valor, rareza: pers.rareza };
+      gR.waifus[pers.nombre].cantidad += 1;
+      db.saveNow();
+      const imgW = await Gacha.imagenWaifu(pers.prompt).catch(() => null);
+      const captionW = `🎴 *¡Nuevo personaje!*\n\n✨ *${pers.nombre}*\n${Gacha.EMOJI_RAREZA[pers.rareza]}\n💎 Valor: ${fmtNum(pers.valor)} créditos\n🎁 Ya tienes x${gR.waifus[pers.nombre].cantidad}\n\nUsa ${PREFIX}claim para reclamarlo a tu harem.`;
+      if (imgW) await sock.sendMessage(remoteJid, { image: imgW, caption: captionW });
+      else await enviar(sock, remoteJid, captionW);
+      break;
+    }
+    case 'claim': case 'c': {
+      const gC = db.getGacha(sender);
+      const nombresC = Object.keys(gC.waifus).filter((n) => gC.waifus[n].cantidad > 0);
+      if (!nombresC.length) { await enviar(sock, remoteJid, `🎴 No tienes personajes. Haz ${PREFIX}roll primero.`); break; }
+      const buscadoC = argsTexto.trim().toLowerCase();
+      const elegidoC = buscadoC ? nombresC.find((n) => n.toLowerCase().includes(buscadoC)) : nombresC[0];
+      if (!elegidoC) { await enviar(sock, remoteJid, `🎴 No tienes a “${argsTexto}”. Tu harem: ${nombresC.join(', ')}`); break; }
+      gC.waifus[elegidoC].cantidad -= 1;
+      if (gC.waifus[elegidoC].cantidad <= 0) delete gC.waifus[elegidoC];
+      const perfilC = db.getPerfil(sender);
+      perfilC.descripcion = (perfilC.descripcion ? perfilC.descripcion + ' · ' : '') + '❤️ ' + elegidoC;
+      db.saveNow();
+      await enviar(sock, remoteJid, `💖 ¡Reclamaste a *${elegidoC}* para tu harem!`);
+      break;
+    }
+    case 'harem': case 'miswaifus': {
+      const quienH = objetivoDe(msg, texto) || sender;
+      const gH = db.getGacha(quienH);
+      const listaH = Object.entries(gH.waifus || {}).filter(([, v]) => v.cantidad > 0);
+      if (!listaH.length) { await enviar(sock, remoteJid, `🎴 @${U.jidNumber(quienH)} aún no tiene waifus. Que haga ${PREFIX}roll.`, { mentions: [quienH] }); break; }
+      const lineasH = [`*🎴 HAREM de @${U.jidNumber(quienH)}*`, ''];
+      let totalH = 0;
+      listaH.forEach(([nombre, v], i) => { lineasH.push(`${i + 1}. *${nombre}* x${v.cantidad} — ${Gacha.EMOJI_RAREZA[v.rareza] || v.rareza}`); totalH += v.valor * v.cantidad; });
+      lineasH.push('', `💎 Valor total: *${fmtNum(totalH)}* créditos`);
+      await enviar(sock, remoteJid, lineasH.join('\n'), { mentions: [quienH] });
+      break;
+    }
+    case 'sell': case 'vender': {
+      const gS = db.getGacha(sender);
+      const buscadoS = argsTexto.trim().toLowerCase();
+      const nombreS = Object.keys(gS.waifus).find((n) => n.toLowerCase().includes(buscadoS) && gS.waifus[n].cantidad > 0);
+      if (!nombreS) { await enviar(sock, remoteJid, `💸 Escribe el nombre exacto: ${PREFIX}sell [nombre]`); break; }
+      const valorS = gS.waifus[nombreS].valor;
+      gS.waifus[nombreS].cantidad -= 1;
+      if (gS.waifus[nombreS].cantidad <= 0) delete gS.waifus[nombreS];
+      user.creditos += valorS;
+      db.saveNow();
+      await enviar(sock, remoteJid, `💸 Vendiste a *${nombreS}* por *+${fmtNum(valorS)}* créditos.`);
+      break;
+    }
+    case 'trade': case 'cambiar': {
+      const targetT = objetivoDe(msg, texto);
+      if (!targetT) { await enviar(sock, remoteJid, `🔄 Menciona a quién cambiar: ${PREFIX}trade @usuario [nombre]`); break; }
+      const gT = db.getGacha(sender);
+      const buscadoT = argsTexto.replace(/@\d+/g, '').trim().toLowerCase();
+      const nombreT = Object.keys(gT.waifus).find((n) => n.toLowerCase().includes(buscadoT) && gT.waifus[n].cantidad > 0);
+      if (!nombreT) { await enviar(sock, remoteJid, '🔄 Escribe un personaje que tengas: .trade @usuario [nombre]'); break; }
+      const gT2 = db.getGacha(targetT);
+      const suyoT = Object.keys(gT2.waifus).filter((n) => gT2.waifus[n].cantidad > 0)[0];
+      if (!suyoT) { await enviar(sock, remoteJid, '🔄 Esa persona no tiene waifus para intercambiar.'); break; }
+      gT.waifus[nombreT].cantidad -= 1;
+      if (gT.waifus[nombreT].cantidad <= 0) delete gT.waifus[nombreT];
+      if (!gT.waifus[suyoT]) gT.waifus[suyoT] = { cantidad: 0, valor: gT2.waifus[suyoT].valor, rareza: gT2.waifus[suyoT].rareza };
+      gT.waifus[suyoT].cantidad += 1;
+      gT2.waifus[suyoT].cantidad -= 1;
+      if (gT2.waifus[suyoT].cantidad <= 0) delete gT2.waifus[suyoT];
+      if (!gT2.waifus[nombreT]) gT2.waifus[nombreT] = { cantidad: 0, valor: 0, rareza: 'comun' };
+      gT2.waifus[nombreT].cantidad += 1;
+      db.saveNow();
+      await enviar(sock, remoteJid, `🔄 ¡Intercambio hecho! @${U.jidNumber(sender)} dio *${nombreT}* y recibió *${suyoT}*.`, { mentions: [sender, targetT] });
+      break;
+    }
+    case 'buychar': case 'buyc': case 'tiendawaifus': case 'wshop': {
+      await enviar(sock, remoteJid, `🎴 *Tienda de waifus*\nLa forma de conseguir personajes es con ${PREFIX}roll (50 créditos).\nTambién puedes vender los tuyos con ${PREFIX}sell y ver tu colección con ${PREFIX}harem.`);
+      break;
+    }
+    case 'givechar': case 'regalar': {
+      const targetG = objetivoDe(msg, texto);
+      const buscadoG = argsTexto.replace(/@\d+/g, '').trim().toLowerCase();
+      const gG = db.getGacha(sender);
+      const nombreG = Object.keys(gG.waifus).find((n) => n.toLowerCase().includes(buscadoG) && gG.waifus[n].cantidad > 0);
+      if (!targetG || !nombreG) { await enviar(sock, remoteJid, `🎁 Uso: ${PREFIX}givechar @usuario [nombre]`); break; }
+      gG.waifus[nombreG].cantidad -= 1;
+      const valorG = gG.waifus[nombreG].valor;
+      const rarezaG = gG.waifus[nombreG].rareza;
+      if (gG.waifus[nombreG].cantidad <= 0) delete gG.waifus[nombreG];
+      const gG2 = db.getGacha(targetG);
+      if (!gG2.waifus[nombreG]) gG2.waifus[nombreG] = { cantidad: 0, valor: valorG, rareza: rarezaG };
+      gG2.waifus[nombreG].cantidad += 1;
+      db.saveNow();
+      await enviar(sock, remoteJid, `🎁 @${U.jidNumber(sender)} regaló a *${nombreG}* a @${U.jidNumber(targetG)}.`, { mentions: [sender, targetG] });
+      break;
+    }
+    case 'winfo': case 'charinfo': case 'ginfo': {
+      const buscadoI = argsTexto.trim().toLowerCase();
+      const persI = Gacha.PERSONAJES.find((x) => x.nombre.toLowerCase().includes(buscadoI));
+      if (!persI) { await enviar(sock, remoteJid, `🎴 Escribe un personaje: ${PREFIX}winfo [nombre]\nEjemplos: Arima Kishou, Gojo, Nezuko, Goku…`); break; }
+      const imgI = await Gacha.imagenWaifu(persI.prompt).catch(() => null);
+      const capI = `🎴 *${persI.nombre}*\n${Gacha.EMOJI_RAREZA[persI.rareza]}\n💎 Valor: ${fmtNum(persI.valor)} créditos\nConsíguelo con ${PREFIX}roll`;
+      if (imgI) await sock.sendMessage(remoteJid, { image: imgI, caption: capI });
+      else await enviar(sock, remoteJid, capI);
+      break;
+    }
+    case 'wimage': case 'charimage': {
+      const buscadoIm = argsTexto.trim() || 'anime girl';
+      const avisoIm = await enviar(sock, remoteJid, `🎴 Buscando imagen de “${U.cortar(buscadoIm, 40)}”…`);
+      const imgIm = await Gacha.imagenWaifu(buscadoIm + ' anime').catch(() => null);
+      if (imgIm) await sock.sendMessage(remoteJid, { image: imgIm, caption: `🎴 ${buscadoIm}` });
+      else await enviar(sock, remoteJid, '❌ No pude conseguir esa imagen ahora.');
+      void avisoIm;
+      break;
+    }
+    case 'waifusboard': case 'topwaifus': {
+      const rankingW = Object.entries(db.data.gacha)
+        .map(([jid, g]) => {
+          let total = 0; let cant = 0;
+          for (const v of Object.values(g.waifus || {})) { total += v.valor * v.cantidad; cant += v.cantidad; }
+          return { jid, total, cant };
+        })
+        .filter((r) => r.cant > 0).sort((a, b) => b.total - a.total).slice(0, 10);
+      if (!rankingW.length) { await enviar(sock, remoteJid, '🏆 Nadie tiene waifus aún. ¡Sé el primero con .roll!'); break; }
+      const lineasW = ['*🏆 TOP HAREM*', ''];
+      rankingW.forEach((r, i) => lineasW.push(`${i + 1}. @${U.jidNumber(r.jid)} — ${r.cant} waifus · ${fmtNum(r.total)} 💎`));
+      await enviar(sock, remoteJid, lineasW.join('\n'), { mentions: rankingW.map((r) => r.jid) });
+      break;
+    }
+    case 'vote': case 'votar': {
+      if (await soloGrupo()) break;
+      const temaV = argsTexto.trim();
+      if (!temaV) { await enviar(sock, remoteJid, `🗳️ Escribe el tema: ${PREFIX}vote ¿Jugamos fútbol hoy?`); break; }
+      const votosV = db.getVotosGrupo(remoteJid);
+      const idV = Date.now().toString(36);
+      votosV[idV] = { autor: temaV, si: [], no: [], expira: Date.now() + 120000 };
+      db.saveNow();
+      await enviar(sock, remoteJid, `🗳️ *VOTACIÓN* (2 minutos)\n*${temaV}*\n\nResponde *sí* o *no* en el grupo.`);
+      break;
+    }
+
+    // ---------- GRUPO extendido ----------
+    case 'bot': {
+      await enviar(sock, remoteJid, `🤖 Soy *${config.botName}*\n_${config.presentationText || ''}_\n\nEscribe *${PREFIX}menu* para ver mis comandos.\n_${config.creatorCredit || 'By Joji Fan x Friends'}_`);
+      break;
+    }
+    case 'promote': case 'demote': {
+      if (await soloAdmin()) break;
+      const targetPr = objetivoDe(msg, texto);
+      if (!targetPr) { await enviar(sock, remoteJid, `⚠️ Menciona a un usuario: ${PREFIX}${comando} @usuario`); break; }
+      try {
+        await sock.groupParticipantsUpdate(remoteJid, [targetPr], comando === 'promote' ? 'promote' : 'demote');
+        await enviar(sock, remoteJid, comando === 'promote' ? `⬆️ @${U.jidNumber(targetPr)} ahora es *admin* del grupo.` : `⬇️ @${U.jidNumber(targetPr)} ya no es admin.`, { mentions: [targetPr] });
+      } catch (_) {
+        await enviar(sock, remoteJid, '❌ No pude cambiar el rol. Revisa que el bot sea admin.');
+      }
+      break;
+    }
+    case 'warn': {
+      if (await soloAdmin()) break;
+      const targetWn = objetivoDe(msg, texto);
+      if (!targetWn) { await enviar(sock, remoteJid, `⚠️ Menciona a un usuario: ${PREFIX}warn @usuario [motivo]`); break; }
+      const listaWn = db.getWarns(remoteJid, targetWn);
+      listaWn.push(Date.now());
+      db.saveNow();
+      const motivoWn = argsTexto.replace(/@\d+/g, '').trim();
+      await enviar(sock, remoteJid, `⚠️ @${U.jidNumber(targetWn)} recibió una *advertencia* (${listaWn.length}/3)${motivoWn ? `: ${motivoWn}` : ''}\nAl llegar a 3 advertencias será expulsado.`, { mentions: [targetWn] });
+      if (listaWn.length >= 3 && !esAdminDelGrupo(participantes, targetWn) && !esDuenio(targetWn)) {
+        try { await sock.groupParticipantsUpdate(remoteJid, [targetWn], 'remove'); } catch (_) {}
+        db.data.advertencias[remoteJid][targetWn] = [];
+        db.saveNow();
+      }
+      break;
+    }
+    case 'warns': {
+      if (await soloGrupo()) break;
+      const targetWs = objetivoDe(msg, texto) || sender;
+      const listaWs = db.getWarns(remoteJid, targetWs);
+      await enviar(sock, remoteJid, `⚠️ @${U.jidNumber(targetWs)} tiene *${listaWs.length}* advertencia(s) en este grupo.`, { mentions: [targetWs] });
+      break;
+    }
+    case 'delwarn': {
+      if (await soloAdmin()) break;
+      const targetDw = objetivoDe(msg, texto);
+      if (!targetDw) { await enviar(sock, remoteJid, `⚠️ Menciona a un usuario: ${PREFIX}delwarn @usuario`); break; }
+      db.data.advertencias[remoteJid] = db.data.advertencias[remoteJid] || {};
+      db.data.advertencias[remoteJid][targetDw] = [];
+      db.saveNow();
+      await enviar(sock, remoteJid, `✅ Advertencias de @${U.jidNumber(targetDw)} borradas.`, { mentions: [targetDw] });
+      break;
+    }
+    case 'mutelist': {
+      if (await soloGrupo()) break;
+      const muts = Object.keys(grupo.mutes || {});
+      if (!muts.length) { await enviar(sock, remoteJid, '🔇 Nadie está silenciado ahora mismo.'); break; }
+      await enviar(sock, remoteJid, `🔇 *Silenciados (${muts.length}):*\n` + muts.map((m) => '• @' + U.jidNumber(m)).join('\n'), { mentions: muts });
+      break;
+    }
+    case 'tag': {
+      if (await soloGrupo()) break;
+      await enviar(sock, remoteJid, argsTexto.trim() ? `🏷️ ${argsTexto.trim()}` : '🏷️ Etiqueta', { mentions: participantes.map((x) => U.normJid(x.id)) });
+      break;
+    }
+    case 'hidetag': {
+      if (await soloAdmin()) break;
+      const textoH = argsTexto.trim();
+      if (!textoH) { await enviar(sock, remoteJid, `👻 Escribe el mensaje oculto: ${PREFIX}hidetag [texto]`); break; }
+      await enviar(sock, remoteJid, textoH, { mentions: participantes.map((x) => U.normJid(x.id)) });
+      break;
+    }
+    case 'groupinfo': case 'gp': {
+      if (await soloGrupo()) break;
+      const adminsG = participantes.filter((x) => x.admin).length;
+      await enviar(sock, remoteJid, `*👥 Información del grupo*\n\n📛 *${meta?.subject || '—'}*\n👨‍👩‍👧‍👦 Miembros: *${participantes.length}*\n🛡️ Admins: *${adminsG}*\n🔗 Anti-links: *${grupo.antilink ? 'ACTIVADO' : 'desactivado'}*\n👋 Bienvenida: *${grupo.bienvenida ? 'activada' : 'desactivada'}*\n👋 Despedida: *${grupo.despedida ? 'activada' : 'desactivada'}*\n🎴 Gacha en grupo: *${grupo.gachaOn ? 'activado' : 'desactivado'}*\n💰 Economía en grupo: *${grupo.economiaOn ? 'activada' : 'desactivada'}*`);
+      break;
+    }
+    case 'topmensajes': case 'topcount': {
+      if (await soloGrupo()) break;
+      const topM = Object.entries(grupo.actividad || {}).map(([jid, a]) => ({ jid, n: a.n })).sort((a, b) => b.n - a.n).slice(0, 10);
+      if (!topM.length) { await enviar(sock, remoteJid, '📊 Aún sin actividad registrada.'); break; }
+      const lineasTM = ['*🏆 TOP MENSAJES*', ''];
+      topM.forEach((e, i) => lineasTM.push(`${i + 1}. @${U.jidNumber(e.jid)} — ${fmtNum(e.n)} mensajes`));
+      await enviar(sock, remoteJid, lineasTM.join('\n'), { mentions: topM.map((e) => e.jid) });
+      break;
+    }
+    case 'clear': case 'limpiar': {
+      if (await soloAdmin()) break;
+      try {
+        const mensajesGrupo = await sock.fetchMessagesFromChat(remoteJid, 50).catch(() => []);
+        let borrados = 0;
+        for (const m of mensajesGrupo) {
+          if (m.key && m.key.fromMe) { try { await sock.sendMessage(remoteJid, { delete: m.key }); borrados++; } catch (_) {} }
+        }
+        await enviar(sock, remoteJid, `🧹 Limpieza lista: borré *${borrados}* mensajes del bot. (WhatsApp solo permite borrar los propios sin ser admin total)`);
+      } catch (_) {
+        await enviar(sock, remoteJid, '❌ No pude limpiar el chat en este momento.');
+      }
+      break;
+    }
+    case 'welcome': case 'bienvenidas': case 'goodbye': case 'despedidas': {
+      if (await soloAdmin()) break;
+      const esBien = comando === 'welcome' || comando === 'bienvenidas';
+      const valorB = (args[0] || '').toLowerCase();
+      if (valorB === 'on' || valorB === 'activar') { grupo[esBien ? 'bienvenida' : 'despedida'] = true; db.saveNow(); await enviar(sock, remoteJid, `👋 ${esBien ? 'Bienvenidas' : 'Despedidas'} *activadas*.`); }
+      else if (valorB === 'off' || valorB === 'desactivar') { grupo[esBien ? 'bienvenida' : 'despedida'] = false; db.saveNow(); await enviar(sock, remoteJid, `👋 ${esBien ? 'Bienvenidas' : 'Despedidas'} *desactivadas*.`); }
+      else await enviar(sock, remoteJid, `👋 ${esBien ? 'Bienvenidas' : 'Despedidas'} en este grupo: *${grupo[esBien ? 'bienvenida' : 'despedida'] ? 'ACTIVADAS' : 'desactivadas'}*\nCambia con: ${PREFIX}${comando} on | off`);
+      break;
+    }
+    case 'adminonly': case 'onlyadmin': {
+      if (await soloAdmin()) break;
+      const valorA = (args[0] || '').toLowerCase();
+      if (valorA === 'on' || valorA === 'activar') { grupo.adminOnly = true; db.saveNow(); await enviar(sock, remoteJid, '🔒 Modo solo-admin *ACTIVADO*: solo los admins podrán usar comandos en este grupo (excepto .ping y .menu).'); }
+      else if (valorA === 'off' || valorA === 'desactivar') { grupo.adminOnly = false; db.saveNow(); await enviar(sock, remoteJid, '🔓 Modo solo-admin desactivado.'); }
+      else await enviar(sock, remoteJid, `🔒 Solo-admin en este grupo: *${grupo.adminOnly ? 'ACTIVADO' : 'desactivado'}*\nCambia con: ${PREFIX}adminonly on | off`);
+      break;
+    }
+    case 'gacha': case 'economy': case 'economia': {
+      if (await soloAdmin()) break;
+      const esGachaToggle = comando === 'gacha';
+      const campo = esGachaToggle ? 'gachaOn' : 'economiaOn';
+      const valorT = (args[0] || '').toLowerCase();
+      if (valorT === 'on' || valorT === 'activar') { grupo[campo] = true; db.saveNow(); await enviar(sock, remoteJid, `${esGachaToggle ? '🎴 Gacha' : '💰 Economía'} *activado/a* en este grupo.`); }
+      else if (valorT === 'off' || valorT === 'desactivar') { grupo[campo] = false; db.saveNow(); await enviar(sock, remoteJid, `${esGachaToggle ? '🎴 Gacha' : '💰 Economía'} desactivado/a en este grupo.`); }
+      else await enviar(sock, remoteJid, `${esGachaToggle ? '🎴 Gacha' : '💰 Economía'}: *${grupo[campo] ? 'ACTIVADO' : 'desactivado'}*\nCambia con: ${PREFIX}${comando} on | off`);
+      break;
+    }
+    case 'setwelcome': {
+      if (await soloAdmin()) break;
+      const nuevoB = argsTexto.trim();
+      if (!nuevoB) { await enviar(sock, remoteJid, `👋 Escribe el texto de bienvenida (usa @usuario para mencionar):\n${PREFIX}setwelcome ¡Hola @usuario! Bienvenido a [grupo]`); break; }
+      grupo.bienvenidaTexto = nuevoB;
+      db.saveNow();
+      await enviar(sock, remoteJid, '✅ Texto de bienvenida actualizado.');
+      break;
+    }
+    case 'setbye': {
+      if (await soloAdmin()) break;
+      const nuevoBye = argsTexto.trim();
+      if (!nuevoBye) { await enviar(sock, remoteJid, `👋 Escribe el texto de despedida:\n${PREFIX}setbye Adiós @usuario, te extrañaremos`); break; }
+      grupo.despedidaTexto = nuevoBye;
+      db.saveNow();
+      await enviar(sock, remoteJid, '✅ Texto de despedida actualizado.');
+      break;
+    }
+    case 'setgpname': {
+      if (await soloAdmin()) break;
+      const nuevoN = argsTexto.trim();
+      if (!nuevoN) { await enviar(sock, remoteJid, `📛 Escribe el nuevo nombre: ${PREFIX}setgpname [nombre]`); break; }
+      try { await sock.groupUpdateSubject(remoteJid, nuevoN); await enviar(sock, remoteJid, `✅ Nombre del grupo cambiado a *${nuevoN}*.`); }
+      catch (_) { await enviar(sock, remoteJid, '❌ No pude cambiar el nombre. El bot debe ser admin.'); }
+      break;
+    }
+    case 'setgpdesc': {
+      if (await soloAdmin()) break;
+      const nuevaD = argsTexto.trim();
+      if (!nuevaD) { await enviar(sock, remoteJid, `📝 Escribe la nueva descripción: ${PREFIX}setgpdesc [texto]`); break; }
+      try { await sock.groupUpdateDescription(remoteJid, nuevaD); await enviar(sock, remoteJid, '✅ Descripción del grupo actualizada.'); }
+      catch (_) { await enviar(sock, remoteJid, '❌ No pude cambiar la descripción. El bot debe ser admin.'); }
+      break;
+    }
+    case 'setgpbanner': {
+      if (await soloAdmin()) break;
+      await enviar(sock, remoteJid, '🖼️ Para cambiar la foto del grupo responde a una imagen con .setgpbanner');
+      break;
+    }
+    case 'closet': case 'close': {
+      if (await soloAdmin()) break;
+      try { await sock.groupSettingUpdate(remoteJid, 'announcement'); await enviar(sock, remoteJid, '🔒 Grupo cerrado: solo los admins pueden enviar mensajes.'); }
+      catch (_) { await enviar(sock, remoteJid, '❌ No pude cerrar el grupo. El bot debe ser admin.'); }
+      break;
+    }
+    case 'open': case 'abrir': {
+      if (await soloAdmin()) break;
+      try { await sock.groupSettingUpdate(remoteJid, 'not_announcement'); await enviar(sock, remoteJid, '🔓 Grupo abierto: todos pueden enviar mensajes.'); }
+      catch (_) { await enviar(sock, remoteJid, '❌ No pude abrir el grupo. El bot debe ser admin.'); }
+      break;
+    }
+
+    // ---------- IA ----------
+    case 'ia': case 'chatgpt': case 'gpt': {
+      let preguntaIA = argsTexto.trim();
+      if (!preguntaIA) {
+        const citadoIA = msg.message?.extendedTextMessage?.contextInfo?.quotedMessage;
+        preguntaIA = citadoIA?.conversation || citadoIA?.extendedTextMessage?.text || '';
+      }
+      if (!preguntaIA) { await enviar(sock, remoteJid, `🤖 Pregúntame algo:\n${PREFIX}ia ¿Quién es Arima Kishou?`); break; }
+      const avisoIA = await enviar(sock, remoteJid, '🤖 Pensando…');
+      try {
+        const respuestaIA = await responderIA(preguntaIA);
+        await enviar(sock, remoteJid, `🤖 *${config.botName} IA*\n\n${respuestaIA.slice(0, 3800)}\n\n_${config.creatorCredit || 'By Joji Fan x Friends'}_`);
+      } catch (e) {
+        await enviar(sock, remoteJid, `❌ La IA no respondió ahora: ${e.message}`);
+      }
+      void avisoIA;
+      break;
+    }
+    case 'nano': case 'nanobanana': {
+      const descNano = argsTexto.trim();
+      if (!descNano) {
+        const citadoNano = msg.message?.extendedTextMessage?.contextInfo?.quotedMessage;
+        const textoNano = citadoNano?.conversation || citadoNano?.extendedTextMessage?.text || '';
+        if (!textoNano) { await enviar(sock, remoteJid, `🍌 Describe la imagen: ${PREFIX}nano un zorro samurái al atardecer`); break; }
+        await enviar(sock, remoteJid, '🍌 Generando imagen con tu descripción…');
+        try {
+          const bufNano = await generarImagen(textoNano);
+          await sock.sendMessage(remoteJid, { image: bufNano, caption: `🍌 ${U.cortar(textoNano, 100)}` });
+        } catch (e) { await enviar(sock, remoteJid, `❌ No pude generar la imagen: ${e.message}`); }
+        break;
+      }
+      const avisoNano = await enviar(sock, remoteJid, '🍌 Generando imagen…');
+      try {
+        const bufNano2 = await generarImagen(descNano);
+        await sock.sendMessage(remoteJid, { image: bufNano2, caption: `🍌 ${U.cortar(descNano, 100)}` });
+      } catch (e) { await enviar(sock, remoteJid, `❌ No pude generar la imagen: ${e.message}`); }
+      void avisoNano;
+      break;
+    }
+
+    // ---------- PERFIL ----------
+    case 'profile': case 'perfil': {
+      const quienPf = objetivoDe(msg, texto) || sender;
+      const uPf = db.getUser(quienPf, config.startingCredits);
+      const pPf = db.getPerfil(quienPf);
+      const bPf = db.getBanco(quienPf);
+      const parejaPf = pPf.casadoCon ? '@' + U.jidNumber(pPf.casadoCon) : '—';
+      await enviar(sock, remoteJid,
+        `👤 *Perfil de @${U.jidNumber(quienPf)}*\n\n🏅 Nivel: *${pPf.nivel}* (${pPf.xp}/100 XP)\n💬 Mensajes: *${fmtNum(pPf.mensajes)}*\n💰 Créditos: *${fmtNum(uPf.creditos)}* · 🏦 Banco: *${fmtNum(bPf.deposito)}*\n${insignias({ ...uPf, _jid: quienPf }) ? insignias({ ...uPf, _jid: quienPf }) + '\n' : ''}📝 ${pPf.descripcion || 'Sin descripción (usa .setdescription)'}\n🎂 Nacimiento: ${pPf.nacimiento || '—'}\n⚧ Género: ${pPf.genero || '—'}\n💍 Casado/a con: ${parejaPf}`,
+        { mentions: [quienPf] });
+      break;
+    }
+    case 'level': case 'lvl': case 'nivel': {
+      const pLv = db.getPerfil(sender);
+      await enviar(sock, remoteJid, `🏅 *Tu nivel: ${pLv.nivel}*\n⭐ XP: ${pLv.xp}/100 para subir al ${pLv.nivel + 1}\n💬 Mensajes totales: ${fmtNum(pLv.mensajes)}\n\nEscribe en el grupo para ganar XP. Al subir de nivel ganas +50 créditos.`);
+      break;
+    }
+    case 'count': case 'mensajes': {
+      if (await soloGrupo()) break;
+      const quienCt = objetivoDe(msg, texto) || sender;
+      const actCt = (grupo.actividad || {})[quienCt];
+      const pCt = db.getPerfil(quienCt);
+      await enviar(sock, remoteJid, `💬 @${U.jidNumber(quienCt)} ha enviado *${fmtNum(actCt ? actCt.n : 0)}* mensajes en este grupo (${fmtNum(pCt.mensajes)} en total).`, { mentions: [quienCt] });
+      break;
+    }
+    case 'marry': case 'casar': {
+      const targetM = objetivoDe(msg, texto);
+      if (!targetM || U.sameUser(targetM, sender)) { await enviar(sock, remoteJid, `💍 Menciona a tu amor: ${PREFIX}marry @usuario`); break; }
+      const pM = db.getPerfil(sender);
+      const pM2 = db.getPerfil(targetM);
+      if (pM.casadoCon) { await enviar(sock, remoteJid, '💔 Ya estás casado/a. Usa .divorce primero.'); break; }
+      if (pM2.casadoCon) { await enviar(sock, remoteJid, '💔 Esa persona ya está casada.'); break; }
+      pM.casadoCon = targetM; pM.casadoDesde = Date.now();
+      pM2.casadoCon = sender; pM2.casadoDesde = Date.now();
+      db.saveNow();
+      await enviar(sock, remoteJid, `💍 ¡Boda en el grupo! @${U.jidNumber(sender)} y @${U.jidNumber(targetM)} ahora son esposos. ¡Felicidades! 🎉`, { mentions: [sender, targetM] });
+      break;
+    }
+    case 'divorce': case 'divorciar': {
+      const pD = db.getPerfil(sender);
+      if (!pD.casadoCon) { await enviar(sock, remoteJid, '💔 No estás casado/a.'); break; }
+      const exP = pD.casadoCon;
+      db.getPerfil(exP).casadoCon = '';
+      db.getPerfil(exP).casadoDesde = 0;
+      pD.casadoCon = ''; pD.casadoDesde = 0;
+      db.saveNow();
+      await enviar(sock, remoteJid, `💔 @${U.jidNumber(sender)} se divorció de @${U.jidNumber(exP)}.`, { mentions: [sender, exP] });
+      break;
+    }
+    case 'setdescription': case 'setdesc': {
+      const nuevaDesc = argsTexto.trim();
+      if (!nuevaDesc) { await enviar(sock, remoteJid, `📝 Escribe tu descripción: ${PREFIX}setdescription [texto]`); break; }
+      db.getPerfil(sender).descripcion = nuevaDesc.slice(0, 120);
+      db.saveNow();
+      await enviar(sock, remoteJid, '✅ Descripción actualizada. Mírala con .profile');
+      break;
+    }
+    case 'setbirth': {
+      const nuevoCumple = argsTexto.trim();
+      if (!nuevoCumple) { await enviar(sock, remoteJid, `🎂 Escribe tu cumpleaños: ${PREFIX}setbirth 15/03/2000`); break; }
+      db.getPerfil(sender).nacimiento = nuevoCumple.slice(0, 20);
+      db.saveNow();
+      await enviar(sock, remoteJid, '✅ Fecha de nacimiento guardada.');
+      break;
+    }
+    case 'setgenre': {
+      const nuevoGen = argsTexto.trim();
+      if (!nuevoGen) { await enviar(sock, remoteJid, `⚧ Escribe tu género: ${PREFIX}setgenre [texto]`); break; }
+      db.getPerfil(sender).genero = nuevoGen.slice(0, 20);
+      db.saveNow();
+      await enviar(sock, remoteJid, '✅ Género guardado en tu perfil.');
+      break;
+    }
+
+    // ---------- BÚSQUEDA ----------
+    case 'pinterest': case 'pin': case 'imagen': {
+      const consultaPin = argsTexto.trim();
+      if (!consultaPin) { await enviar(sock, remoteJid, `📌 Busca imágenes: ${PREFIX}pinterest [texto]`); break; }
+      const avisoPin = await enviar(sock, remoteJid, `📌 Buscando “${U.cortar(consultaPin, 40)}” en Pinterest…`);
+      try {
+        const urlsPin = await Descargas.buscarPinterest(consultaPin, 5);
+        if (!urlsPin.length) { await enviar(sock, remoteJid, '📌 No encontré imágenes con ese texto.'); break; }
+        for (const uPin of urlsPin) {
+          const bufPin = await U.cargarImagen(uPin).catch(() => null);
+          if (bufPin) await sock.sendMessage(remoteJid, { image: bufPin, caption: `📌 ${U.cortar(consultaPin, 50)}` });
+        }
+      } catch (e) {
+        await enviar(sock, remoteJid, `❌ Error al buscar en Pinterest: ${e.message}`);
+      }
+      void avisoPin;
+      break;
+    }
+    case 'ytsearch': {
+      const consultaYt = argsTexto.trim();
+      if (!consultaYt) { await enviar(sock, remoteJid, `🔎 Busca videos: ${PREFIX}ytsearch [texto]`); break; }
+      const avisoYt = await enviar(sock, remoteJid, '🔎 Buscando en YouTube…');
+      try {
+        const videos = await Descargas.buscarVideos(consultaYt, 5);
+        if (!videos.length) { await enviar(sock, remoteJid, '🔎 Sin resultados.'); break; }
+        const lineasYt = ['*🔎 Resultados de YouTube*', ''];
+        videos.forEach((v, i) => lineasYt.push(`${i + 1}. *${U.cortar(v.titulo, 60)}*${v.duracion ? ` (${Math.floor(v.duracion / 60)}:${String(v.duracion % 60).padStart(2, '0')})` : ''}\n${v.url}`));
+        lineasYt.push('', `Descarga con: ${PREFIX}play [nombre]`);
+        await enviar(sock, remoteJid, lineasYt.join('\n'));
+      } catch (e) { await enviar(sock, remoteJid, `❌ Error al buscar: ${e.message}`); }
+      void avisoYt;
+      break;
+    }
+    case 'tiktoksearch': case 'ttsearch': {
+      const consultaTt = argsTexto.trim();
+      if (!consultaTt) { await enviar(sock, remoteJid, `🎵 Busca TikToks: ${PREFIX}tiktoksearch [texto]`); break; }
+      const avisoTt = await enviar(sock, remoteJid, '🎵 Buscando en TikTok…');
+      try {
+        const tts = await Descargas.buscarTikTok(consultaTt, 5);
+        if (!tts.length) { await enviar(sock, remoteJid, '🎵 Sin resultados.'); break; }
+        const lineasTt = ['*🎵 TikToks encontrados*', ''];
+        tts.forEach((v, i) => lineasTt.push(`${i + 1}. *${U.cortar(v.titulo, 60)}*\n${v.url}`));
+        await enviar(sock, remoteJid, lineasTt.join('\n'));
+      } catch (e) { await enviar(sock, remoteJid, `❌ Error al buscar: ${e.message}`); }
+      void avisoTt;
+      break;
+    }
+    case 'wikipedia': case 'wiki': {
+      const consultaWk = argsTexto.trim();
+      if (!consultaWk) { await enviar(sock, remoteJid, `📚 Busca en Wikipedia: ${PREFIX}wikipedia [tema]`); break; }
+      const avisoWk = await enviar(sock, remoteJid, '📚 Buscando en Wikipedia…');
+      try {
+        const articulo = await Descargas.buscarWikipedia(consultaWk);
+        if (!articulo) { await enviar(sock, remoteJid, '📚 No encontré ese tema.'); break; }
+        const textoWk = `📚 *${articulo.titulo}*\n\n${articulo.extracto}\n\n🔗 ${articulo.url}`;
+        if (articulo.imagen) {
+          const bufWk = await U.cargarImagen(articulo.imagen).catch(() => null);
+          if (bufWk) await sock.sendMessage(remoteJid, { image: bufWk, caption: textoWk });
+          else await enviar(sock, remoteJid, textoWk);
+        } else await enviar(sock, remoteJid, textoWk);
+      } catch (e) { await enviar(sock, remoteJid, `❌ Error: ${e.message}`); }
+      void avisoWk;
+      break;
+    }
+    case 'apk': case 'aptoide': {
+      const consultaApk = argsTexto.trim();
+      if (!consultaApk) { await enviar(sock, remoteJid, `📱 Busca una APK: ${PREFIX}apk [nombre de la app]`); break; }
+      await enviar(sock, remoteJid, `📱 *${U.cortar(consultaApk, 40)}*\n\nDescarga oficial y segura:\n🔗 https://www.apkmirror.com/?q=${encodeURIComponent(consultaApk)}\n🔗 https://apkpure.com/search?q=${encodeURIComponent(consultaApk)}\n\n⚠️ Descarga solo desde fuentes oficiales.`);
+      break;
+    }
+
+    // ---------- SOCKETS (sub-bots) ----------
+    case 'code': case 'qr': {
+      await enviar(sock, remoteJid, `🔌 *Sub-bots (sockets)*\n\nEsta versión de ${config.botName} se conecta con UN número (el tuyo).\nPara tener sub-bots, cada sub-bot necesita su propio número de WhatsApp vinculado.\n\n1) El dueño crea una carpeta nueva del bot.\n2) Corre el sub-bot y vincúlalo con otro número (código de 8 dígitos).\n3) Agrégalo a tus grupos como admin.\n\n¿Quieres que te prepare la guía? Pide al dueño que lo configure.`);
+      break;
+    }
+    case 'bots': case 'sockets': {
+      const activos = mem.sockets ? Object.keys(mem.sockets).length : 0;
+      await enviar(sock, remoteJid, `🔌 *Sockets activos:* ${activos}\nEste bot principal es el socket #1. Los sub-bots se vinculan con su propio número (ver ${PREFIX}code).`);
+      break;
+    }
+    case 'join': case 'unir': {
+      if (!esDuenioFlag) { await enviar(sock, remoteJid, '🔌 Solo el dueño del bot puede usar este comando.'); break; }
+      const linkJoin = (args[0] || '').trim();
+      if (!linkJoin.includes('chat.whatsapp.com')) { await enviar(sock, remoteJid, `🔌 Pega el link de invitación:\n${PREFIX}join https://chat.whatsapp.com/xxxx`); break; }
+      try {
+        const codigoJoin = linkJoin.split('chat.whatsapp.com/')[1].split(/[?#\s]/)[0];
+        await sock.groupAcceptInvite(codigoJoin);
+        await enviar(sock, remoteJid, '✅ ¡Ya entré al grupo!');
+      } catch (e) { await enviar(sock, remoteJid, `❌ No pude entrar: ${e.message}`); }
+      break;
+    }
+    case 'leave': case 'salir': case 'logout': {
+      if (!esDuenioFlag) { await enviar(sock, remoteJid, '👋 Solo el dueño puede sacar al bot del grupo.'); break; }
+      if (!esGrupo) { await enviar(sock, remoteJid, '👋 Este comando es dentro de un grupo.'); break; }
+      await enviar(sock, remoteJid, `👋 Me voy de este grupo.\n_${config.creatorCredit || 'By Joji Fan x Friends'}_`);
+      try { await sock.groupLeave(remoteJid); } catch (_) {}
+      break;
+    }
+    case 'setbotname': case 'setname': {
+      if (!esDuenioFlag) { await enviar(sock, remoteJid, '📛 Solo el dueño puede cambiar el nombre del bot.'); break; }
+      const nuevoNombreBot = argsTexto.trim();
+      if (!nuevoNombreBot) { await enviar(sock, remoteJid, `📛 Escribe el nuevo nombre: ${PREFIX}setbotname [nombre]`); break; }
+      try {
+        await sock.updateProfileName(nuevoNombreBot);
+        await enviar(sock, remoteJid, `✅ Nombre del bot cambiado a *${nuevoNombreBot}* en WhatsApp. (El nombre interno sigue en config.js)`);
+      } catch (e) { await enviar(sock, remoteJid, `❌ No pude cambiar el nombre: ${e.message}`); }
+      break;
+    }
+    case 'setbanner': case 'setmenubanner': case 'setimage': case 'setpfp': {
+      if (!esDuenioFlag) { await enviar(sock, remoteJid, '🖼️ Solo el dueño puede cambiar la imagen del bot.'); break; }
+      const citadoBanner = msg.message?.extendedTextMessage?.contextInfo?.quotedMessage;
+      let bufferBanner = null;
+      if (msg.message.imageMessage) {
+        const streamB = await downloadContentFromMessage(msg.message.imageMessage, 'image');
+        const chunksB = []; for await (const chB of streamB) chunksB.push(chB);
+        bufferBanner = Buffer.concat(chunksB);
+      } else if (citadoBanner && citadoBanner.imageMessage) {
+        const streamB2 = await downloadContentFromMessage(citadoBanner.imageMessage, 'image');
+        const chunksB2 = []; for await (const chB2 of streamB2) chunksB2.push(chB2);
+        bufferBanner = Buffer.concat(chunksB2);
+      }
+      if (!bufferBanner) { await enviar(sock, remoteJid, `🖼️ Responde a una imagen con ${PREFIX}setbanner, o adjunta una imagen con ese texto.`); break; }
+      try {
+        fs.writeFileSync(path.resolve(config.menuImage), bufferBanner);
+        delete mem.imagenesCache[config.menuImage];
+        await enviar(sock, remoteJid, '✅ Imagen del menú actualizada. Prueba .menu');
+      } catch (e) { await enviar(sock, remoteJid, `❌ No pude guardar la imagen: ${e.message}`); }
+      break;
+    }
+    case 'reload': {
+      if (!esDuenioFlag) { await enviar(sock, remoteJid, '🔄 Solo el dueño puede recargar el bot.'); break; }
+      db.saveNow();
+      await enviar(sock, remoteJid, '🔄 Bot recargado (datos guardados). Si cambiaste config.js, reinicia con npm start para aplicar todo.');
+      break;
+    }
+
+    // ---------- STICKERS extendido ----------
+    case 's': {
+      // alias corto de .sticker: reutiliza la misma lógica marcando comando
+      comando = 'sticker';
+      // cae a la implementación de sticker abajo vía flag
+      mem._forzarSticker = true;
+      // replicar descarga simple (imagen adjunta o respondida)
+      try {
+        const citadoS = msg.message?.extendedTextMessage?.contextInfo?.quotedMessage;
+        let bufferS = null;
+        const descargarS = async (mediaMsg) => {
+          const streamS = await downloadContentFromMessage(mediaMsg, mediaMsg.mimetype?.startsWith('video') ? 'video' : 'image');
+          const chunksS = []; for await (const chS of streamS) chunksS.push(chS);
+          return Buffer.concat(chunksS);
+        };
+        if (msg.message.imageMessage) bufferS = await descargarS(msg.message.imageMessage);
+        else if (msg.message.videoMessage) bufferS = await descargarS(msg.message.videoMessage);
+        else if (citadoS && (citadoS.imageMessage || citadoS.videoMessage)) bufferS = await descargarS(citadoS.imageMessage || citadoS.videoMessage);
+        if (!bufferS) { await enviar(sock, remoteJid, `🖼️ Responde a una imagen/video con ${PREFIX}s`); break; }
+        const webpS = await aSticker(bufferS);
+        const esVideoS = !!(msg.message.videoMessage || citadoS?.videoMessage);
+        let audioS = null;
+        if (esVideoS) audioS = await extraerAudioSticker(bufferS).catch(() => null);
+        if (audioS) await sock.sendMessage(remoteJid, { sticker: webpS, sound: audioS });
+        else await sock.sendMessage(remoteJid, { sticker: webpS });
+      } catch (e) {
+        await enviar(sock, remoteJid, `❌ Error al crear el sticker: ${e.message}`);
+      }
+      break;
+    }
+    case 'toimg': case 'toimage': {
+      const citadoTi = msg.message?.extendedTextMessage?.contextInfo?.quotedMessage;
+      if (!citadoTi || !citadoTi.stickerMessage) { await enviar(sock, remoteJid, `🖼️ Responde a un *sticker* con ${PREFIX}toimg para convertirlo en imagen.`); break; }
+      try {
+        const streamTi = await downloadContentFromMessage(citadoTi.stickerMessage, 'image');
+        const chunksTi = []; for await (const chTi of streamTi) chunksTi.push(chTi);
+        const bufTi = Buffer.concat(chunksTi);
+        await sock.sendMessage(remoteJid, { image: bufTi, caption: '🖼️ Aquí está tu imagen' });
+      } catch (e) { await enviar(sock, remoteJid, `❌ No pude convertirlo: ${e.message}`); }
+      break;
+    }
+    case 'setmeta': {
+      const metaTxt = argsTexto.trim();
+      if (!metaTxt) { await enviar(sock, remoteJid, `🏷️ Uso: ${PREFIX}setmeta NombrePack | Autor\nEjemplo: ${PREFIX}setmeta Arima Kishou | Joji Fan x Friends`); break; }
+      const partesMeta = metaTxt.split('|').map((x) => x.trim());
+      await enviar(sock, remoteJid, `🏷️ Metadatos del sticker:\n📦 Pack: *${partesMeta[0] || 'Arima Kishou'}*\n✍️ Autor: *${partesMeta[1] || 'Joji Fan x Friends'}*\n\nNota: los stickers nuevos del bot ya salen firmados con ${config.botName} / ${config.ownerName}.`);
+      break;
+    }
+    case 'newpack': case 'stickerpack': case 'spack': {
+      const nombrePack = argsTexto.trim() || 'Mi Pack';
+      const idPack = packIdDe(nombrePack) + '-' + sender.replace(/[^0-9]/g, '').slice(-6);
+      if (!db.data.packs[idPack]) db.data.packs[idPack] = { nombre: nombrePack, autor: config.ownerName, stickers: [] };
+      db.saveNow();
+      await enviar(sock, remoteJid, `📦 Pack *${nombrePack}* creado.\nAgrega stickers con: ${PREFIX}addsticker ${idPack} (respondiendo a una imagen)`);
+      break;
+    }
+    case 'addsticker': {
+      const idPackA = (args[0] || '').trim();
+      const packA = db.data.packs[idPackA];
+      if (!packA) { await enviar(sock, remoteJid, `📦 Ese pack no existe. Crea uno con ${PREFIX}newpack [nombre]`); break; }
+      const citadoA = msg.message?.extendedTextMessage?.contextInfo?.quotedMessage;
+      let bufferA = null;
+      const descargarA = async (mediaMsg) => {
+        const streamA = await downloadContentFromMessage(mediaMsg, mediaMsg.mimetype?.startsWith('video') ? 'video' : 'image');
+        const chunksA = []; for await (const chA of streamA) chunksA.push(chA);
+        return Buffer.concat(chunksA);
+      };
+      if (msg.message.imageMessage) bufferA = await descargarA(msg.message.imageMessage);
+      else if (msg.message.videoMessage) bufferA = await descargarA(msg.message.videoMessage);
+      else if (citadoA && (citadoA.imageMessage || citadoA.videoMessage || citadoA.stickerMessage)) bufferA = await descargarA(citadoA.imageMessage || citadoA.videoMessage || citadoA.stickerMessage);
+      if (!bufferA) { await enviar(sock, remoteJid, `📦 Responde a una imagen/video/sticker con ${PREFIX}addsticker ${idPackA}`); break; }
+      const webpA = await aSticker(bufferA);
+      packA.stickers.push(webpA.toString('base64'));
+      db.saveNow();
+      await enviar(sock, remoteJid, `✅ Sticker agregado al pack *${packA.nombre}* (${packA.stickers.length} en total).`);
+      break;
+    }
+    case 'packlist': case 'pack': case 'getpack': {
+      const packs = Object.entries(db.data.packs);
+      if (!packs.length) { await enviar(sock, remoteJid, `📦 Aún no hay packs. Crea uno con ${PREFIX}newpack [nombre]`); break; }
+      const lineasPk = ['*📦 Packs de stickers*', ''];
+      packs.forEach(([idPk, pk], i) => lineasPk.push(`${i + 1}. *${pk.nombre}* (${pk.stickers.length}) — id: ${idPk}`));
+      lineasPk.push('', `Ver/enviar uno: ${PREFIX}getpack [id]`);
+      await enviar(sock, remoteJid, lineasPk.join('\n'));
+      break;
+    }
+    case 'delsticker': {
+      const idPackD = (args[0] || '').trim();
+      const idxD = parseInt((args[1] || '').replace(/\D/g, ''), 10);
+      const packD = db.data.packs[idPackD];
+      if (!packD || !idxD) { await enviar(sock, remoteJid, `🗑️ Uso: ${PREFIX}delsticker [packId] [número]`); break; }
+      if (idxD < 1 || idxD > packD.stickers.length) { await enviar(sock, remoteJid, '🗑️ Número fuera de rango.'); break; }
+      packD.stickers.splice(idxD - 1, 1);
+      db.saveNow();
+      await enviar(sock, remoteJid, `✅ Sticker #${idxD} borrado del pack *${packD.nombre}*.`);
+      break;
+    }
+
+    // ---------- UTILS ----------
+    case 'hd': case 'upscale': {
+      const citadoHd = msg.message?.extendedTextMessage?.contextInfo?.quotedMessage;
+      let bufferHd = null;
+      const descargarHd = async (mediaMsg) => {
+        const streamHd = await downloadContentFromMessage(mediaMsg, 'image');
+        const chunksHd = []; for await (const chHd of streamHd) chunksHd.push(chHd);
+        return Buffer.concat(chunksHd);
+      };
+      if (msg.message.imageMessage) bufferHd = await descargarHd(msg.message.imageMessage);
+      else if (citadoHd && citadoHd.imageMessage) bufferHd = await descargarHd(citadoHd.imageMessage);
+      if (!bufferHd) { await enviar(sock, remoteJid, `🔍 Responde a una imagen con ${PREFIX}hd para mejorarla (reescalado 2x).`); break; }
+      const avisoHd = await enviar(sock, remoteJid, '🔍 Mejorando imagen…');
+      try {
+        const dirHd = fs.mkdtempSync(path.join(require('os').tmpdir(), 'wa-hd-'));
+        const entradaHd = path.join(dirHd, 'in.img');
+        const salidaHd = path.join(dirHd, 'out.png');
+        fs.writeFileSync(entradaHd, bufferHd);
+        await new Promise((resolveHd, rejectHd) => {
+          require('child_process').execFile('ffmpeg', ['-y', '-i', entradaHd, '-vf', 'scale=iw*2:ih*2:flags=lanczos,unsharp=5:5:1.0', salidaHd], { timeout: 90000 }, (errHd) => errHd ? rejectHd(errHd) : resolveHd());
+        });
+        const bufHd = fs.readFileSync(salidaHd);
+        await sock.sendMessage(remoteJid, { image: bufHd, caption: '🔍 Imagen mejorada (HD)' });
+        try { fs.rmSync(dirHd, { recursive: true, force: true }); } catch (_) {}
+      } catch (e) { await enviar(sock, remoteJid, `❌ No pude mejorarla: ${e.message}`); }
+      void avisoHd;
+      break;
+    }
+    case 'getpic': case 'pfp': {
+      const quienPic = objetivoDe(msg, texto) || sender;
+      try {
+        const urlPic = await sock.profilePictureUrl(quienPic, 'image');
+        if (!urlPic) throw new Error('sin foto');
+        const bufPic = await U.cargarImagen(urlPic);
+        if (bufPic) await sock.sendMessage(remoteJid, { image: bufPic, caption: `🖼️ Foto de @${U.jidNumber(quienPic)}`, mentions: [quienPic] });
+        else await enviar(sock, remoteJid, `🖼️ Foto de @${U.jidNumber(quienPic)}:\n${urlPic}`, { mentions: [quienPic] });
+      } catch (_) {
+        await enviar(sock, remoteJid, '🖼️ Esa persona no tiene foto pública o no pude obtenerla.');
+      }
+      break;
+    }
+    case 'tourl': {
+      const citadoUrl = msg.message?.extendedTextMessage?.contextInfo?.quotedMessage;
+      let bufferUrl = null;
+      const descargarUrl = async (mediaMsg) => {
+        const streamU = await downloadContentFromMessage(mediaMsg, mediaMsg.mimetype?.startsWith('video') ? 'video' : 'image');
+        const chunksU = []; for await (const chU of streamU) chunksU.push(chU);
+        return Buffer.concat(chunksU);
+      };
+      if (msg.message.imageMessage) bufferUrl = await descargarUrl(msg.message.imageMessage);
+      else if (msg.message.videoMessage) bufferUrl = await descargarUrl(msg.message.videoMessage);
+      else if (citadoUrl && (citadoUrl.imageMessage || citadoUrl.videoMessage)) bufferUrl = await descargarUrl(citadoUrl.imageMessage || citadoUrl.videoMessage);
+      if (!bufferUrl) { await enviar(sock, remoteJid, `🔗 Responde a una imagen/video con ${PREFIX}tourl para subirla y obtener link.`); break; }
+      const avisoUrl = await enviar(sock, remoteJid, '🔗 Subiendo archivo…');
+      try {
+        const formUrl = new FormData();
+        formUrl.append('file', new Blob([bufferUrl]), 'archivo.bin');
+        const resUrl = await fetch('https://tmpfiles.org/api/v1/upload', { method: 'POST', body: formUrl, signal: AbortSignal.timeout(90000) });
+        const dataUrl = await res.json().catch(() => ({}));
+        const linkFinal = (dataUrl.data && dataUrl.data.url) || '';
+        if (!linkFinal) throw new Error('el servidor de archivos no respondió');
+        await enviar(sock, remoteJid, `🔗 *Tu link:*\n${linkFinal}\n\n_(válido aprox. 1 hora en tmpfiles.org)_`);
+      } catch (e) {
+        await enviar(sock, remoteJid, `❌ No pude subir el archivo: ${e.message}`);
+      }
+      void avisoUrl;
       break;
     }
 
