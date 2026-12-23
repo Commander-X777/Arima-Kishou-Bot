@@ -1469,7 +1469,7 @@ async function manejarMensaje(sock, msg) {
         const webp = await aSticker(bufferMedia, { conSonido: !!audioSticker });
         if (audioSticker) {
           await sock.sendMessage(remoteJid, { sticker: webp, sound: audioSticker });
-          await enviar(sock, remoteJid, `🔊 Sticker con audio creado (con el sonido del video, máx. 30 s).\n_${CREDITO_FIJO}_`);
+          await enviar(sock, remoteJid, `🔊 Sticker con audio creado (con el sonido del video, máx. 10 s).\n_${CREDITO_FIJO}_`);
         } else {
           await sock.sendMessage(remoteJid, { sticker: webp });
         }
