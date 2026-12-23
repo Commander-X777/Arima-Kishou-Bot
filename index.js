@@ -1605,7 +1605,8 @@ async function manejarMensaje(sock, msg) {
       try {
         const { buffer, ext } = await Descargas.descargarMedia(urlMedia, esAudio ? 'audio' : 'video');
         if (esAudio) {
-          await sock.sendMessage(remoteJid, { audio: buffer, mimetype: 'audio/ogg; codecs=opus', ptt: true, fileName: `audio.${ext || 'opus'}` });
+          // Audio NORMAL (sin ptt): reenviable y guardable como archivo.
+          await sock.sendMessage(remoteJid, { audio: buffer, mimetype: 'audio/ogg; codecs=opus', fileName: `audio.${ext || 'ogg'}` });
         } else {
           await sock.sendMessage(remoteJid, { video: buffer, caption: `⬇️ Aquí está tu video\n_${config.creatorCredit || 'By Joji Fan x Friends'}_` });
         }
