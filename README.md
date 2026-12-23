@@ -1,8 +1,156 @@
-# 🤖 MiBot — Bot de WhatsApp en español (Baileys v7)
+# 🤖 Arima Kishou — Bot de WhatsApp gratuito
 
-Bot completo y funcional para WhatsApp, con **emparejamiento por código de 8 dígitos (sin QR)**, sesión guardada en `./session`, base de datos local en JSON (sin servidor externo), créditos, ruleta, tienda, anti-spam, anti-links, detección de fantasmas, stickers e imágenes con IA.
+> **Soy Arima Kishou, el mejor bot de gestión del mundo y gratis**
+>
+> **By Joji Fan x Friends**
 
-Todo el texto, menús y comandos están en **español**.
+Bot completo de WhatsApp en español hecho con **Node.js + Baileys v7**, con emparejamiento por **código de 8 dígitos (sin QR)**, sesión guardada en `./session`, base de datos local en JSON (sin servidor externo), **multiprefijos**, stickers con audio, descargas, economía, gacha, anime, IA, moderación y mucho más.
+
+Todo el texto, los menús y los comandos están en **español**.
+
+**Este bot es 100% gratuito.** Clónalo, instálalo y úsalo donde quieras.
+
+---
+
+## ⚠️ IMPORTANTE: instala las dependencias ANTES de arrancar
+
+Si no instalas las dependencias primero, el bot **fallará** (errores de `ffmpeg`, `convert`, `yt-dlp`, stickers que no se crean, canciones que no descargan, etc.).
+
+### ✅ En Termux (Android) — copia y pega TODO en orden
+
+```bash
+pkg update -y
+pkg upgrade -y
+pkg install nodejs git ffmpeg imagemagick python -y
+pip install yt-dlp
+```
+
+> - `nodejs` → ejecuta el bot
+> - `git` → descarga el repositorio
+> - `ffmpeg` → stickers, stickers con audio, vídeos y audios
+> - `imagemagick` → stickers e imágenes (comando `convert`)
+> - `python` + `yt-dlp` → descargas de YouTube, TikTok, Facebook, Instagram, Spotify (`.play`, `.tiktok`, `.mp3`, etc.)
+
+### ✅ En Linux / Ubuntu / Debian
+
+```bash
+sudo apt update -y
+sudo apt install -y nodejs npm git ffmpeg imagemagick python3 python3-pip
+pip3 install yt-dlp
+```
+
+### ✅ En la nube (Docker)
+
+El `Dockerfile` ya instala `ffmpeg` e `imagemagick` automáticamente. Solo faltaría `yt-dlp` si quieres descargas:
+
+```bash
+pip install yt-dlp
+```
+
+---
+
+## 📱 Instalación en Termux (Android) — paso a paso
+
+### 1. Instala las dependencias (obligatorio, ver arriba)
+
+```bash
+pkg update -y
+pkg upgrade -y
+pkg install nodejs git ffmpeg imagemagick python -y
+pip install yt-dlp
+```
+
+### 2. Descarga el bot
+
+```bash
+git clone https://github.com/Commander-X777/Arima-Kishou-Bot.git
+cd Arima-Kishou-Bot
+```
+
+### 3. Instala las dependencias de Node.js
+
+```bash
+npm install
+```
+
+### 4. (Opcional) Personaliza el bot
+
+Edita `config.js` con tu nombre de bot, dueño, prefijos e imágenes:
+
+```bash
+nano config.js
+```
+
+El bot ya viene personalizado como **Arima Kishou** con crédito **By Joji Fan x Friends**, imagen de menú en `assets/menu.jpg` y vídeo de bienvenida en `assets/bienvenida.mp4`. Si quieres cambiarlos, reemplaza esos archivos o cambia las rutas en `config.js`.
+
+### 5. Arranca el bot
+
+```bash
+npm start
+```
+
+La primera vez te pedirá el **número de WhatsApp** del bot (con código de país, sin `+`, ejemplo: `5215512345678`).
+
+Te mostrará un **código de 8 dígitos** (ej: `1234-5678`). Úsalo así:
+
+1. En tu teléfono: **WhatsApp → ⋮ → Dispositivos vinculados → Vincular un dispositivo → Vincular con número de teléfono**
+2. Escribe el código de 8 dígitos.
+3. ¡Listo! La sesión queda guardada en `./session` y no volverás a vincular.
+
+### 6. Déjalo corriendo (opcional, recomendado)
+
+```bash
+termux-wake-lock
+nohup bash start.sh > bot.log 2>&1 &
+```
+
+- Ver logs: `tail -f bot.log`
+- Detenerlo: cerrar la sesión de Termux o matar el proceso de Node.js
+
+> ⚠️ En Android evita que el sistema mate Termux: **Ajustes → Batería → Termux → Sin restricciones**. Mantén el cargador conectado si puedes.
+
+### 7. Actualizar el bot cuando salgan mejoras
+
+```bash
+cd ~/Arima-Kishou-Bot
+git pull
+npm install
+npm start
+```
+
+> **No borres la carpeta `session/`** o tendrás que vincular de nuevo.
+
+---
+
+## ☁️ Instalación en Linux
+
+```bash
+sudo apt update -y
+sudo apt install -y nodejs npm git ffmpeg imagemagick python3 python3-pip
+pip3 install yt-dlp
+git clone https://github.com/Commander-X777/Arima-Kishou-Bot.git
+cd Arima-Kishou-Bot
+npm install
+npm start
+```
+
+## ☁️ Instalación en la nube 24/7 (Docker)
+
+Requisitos: un servidor/VPS con Docker, o cualquier plataforma que ejecute Docker (Railway, Render, Fly.io, Hetzner, DigitalOcean…).
+
+```bash
+docker build -t arima-kishou .
+docker run -d --name arima-kishou \
+  --restart unless-stopped \
+  -v $(pwd)/session:/app/session \
+  -v $(pwd)/data:/app/data \
+  arima-kishou
+docker logs -f arima-kishou
+```
+
+> ⚠️ **Persiste la sesión y la base de datos**: monta volúmenes en `/app/session` y `/app/data`. Sin esto, cada reinicio pedirá volver a vincular.
+>
+> En el primer arranque puedes pasar el número por variable de entorno: `-e BOT_NUMBER=5215512345678`
 
 ---
 
@@ -11,16 +159,20 @@ Todo el texto, menús y comandos están en **español**.
 | Archivo | Para qué sirve |
 |---|---|
 | `index.js` | Código principal del bot (conexión + todos los comandos) |
-| `config.js` | **Personalización**: nombre del bot, dueño, prefijo, imágenes, créditos, tienda… |
+| `config.js` | **Personalización**: nombre, dueño, prefijos, imágenes, vídeo, créditos, tienda… |
 | `lib/db.js` | Base de datos local (`./data/db.json`) |
 | `lib/utils.js` | Utilidades (JIDs, enlaces, fechas, imágenes) |
-| `lib/image.js` | Generación de imágenes con IA (`.img`) |
-| `lib/sticker.js` | Conversión a sticker (`.sticker`) con ffmpeg/ImageMagick |
-| `package.json` | Dependencias (`@whiskeysockets/baileys` v7 estable, `pino`, `dotenv`) |
+| `lib/anime.js` | GIFs/reacciones anime (categoría ANIME) |
+| `lib/descargas.js` | Descargas y búsquedas (YouTube, TikTok, Pinterest, Wikipedia…) |
+| `lib/gacha.js` | Sistema gacha de personajes (roll, rarezas, imágenes) |
+| `lib/ia.js` | Chat IA gratis (Pollinations) / OpenAI opcional |
+| `lib/image.js` | Generación de imágenes con IA (`.img`, `.nano`) |
+| `lib/sticker.js` | Stickers con/sin audio (ffmpeg/ImageMagick) |
+| `package.json` | Dependencias (`@whiskeysockets/baileys` v7, `pino`, `dotenv`) |
 | `Dockerfile` | Imagen lista para la nube 24/7 |
 | `start.sh` | Arranque con auto-reinicio (Termux/Linux) |
-| `.env.example` | Plantilla de variables de entorno (opcional) |
-| `assets/` | Pon aquí `menu.jpg` (imagen del menú y bienvenida) |
+| `assets/menu.jpg` | Imagen que aparece en el menú |
+| `assets/bienvenida.mp4` | Vídeo que manda el bot al entrar a un grupo como admin |
 
 ---
 
@@ -28,169 +180,74 @@ Todo el texto, menús y comandos están en **español**.
 
 Abre `config.js` y cambia lo que quieras. Luego reinicia el bot.
 
-- `botName` — nombre del bot (ej: `'MiBot'`)
-- `ownerName` — nombre del dueño que aparece en el menú
+- `botName` — nombre del bot (por defecto: `'Arima Kishou'`)
+- `ownerName` — nombre del dueño que aparece en el menú (por defecto: `'Joji Fan x Friends'`)
+- `creatorCredit` — crédito que aparece abajo (por defecto: `'By Joji Fan x Friends'`)
+- `presentationText` — frase de presentación
 - `ownerNumber` — número del dueño **solo dígitos con código de país**, ej: `'5215512345678'`. Déjalo vacío `''` si no quieres fijarlo.
-- `botTheme` — personaje/temática (aparece en el menú)
-- `prefix` — prefijo de comandos (por defecto `'.'`)
-- `menuImage` / `welcomeImage` — ruta local (`'./assets/menu.jpg'`) o URL (`'https://...'`). Si el archivo no existe, el bot envía el texto sin imagen.
+- `prefixes` — **multiprefijos**: `['.', '/', '!', '#', '$', '%', '&', '*', '-', '+']`. El bot responde a cualquiera.
+- `menuImage` / `welcomeImage` — ruta local (`'./assets/menu.jpg'`) o URL (`'https://...'`)
+- `welcomeVideo` — vídeo de presentación al entrar a un grupo (`'./assets/bienvenida.mp4'`)
 - `startingCredits`, `dailyReward`, tiempos de ruleta/spam, `shop` (tienda)… todo editable.
-
-> 💡 **Imagen del menú:** pon tu imagen en `assets/menu.jpg` (o cambia la ruta en `config.js`).
-
----
-
-## 📱 Instalación en Termux (Android)
-
-1. Instala **Termux** desde F-Droid o Google Play.
-2. Abre Termux y ejecuta:
-
-```bash
-pkg update -y
-pkg upgrade -y
-pkg install nodejs ffmpeg imagemagick git -y
-```
-
-3. Descarga/copia esta carpeta del bot en Termux (ej: descomprime el ZIP en `~/whatsapp-bot`), entra en la carpeta y instala dependencias:
-
-```bash
-cd ~/whatsapp-bot
-npm install
-```
-
-4. (Opcional) Edita `config.js` con tu nombre de bot, dueño y prefijo:
-
-```bash
-nano config.js
-```
-
-5. Pon tu imagen de menú (opcional):
-
-```bash
-cp /sdcard/Download/mi-foto.jpg ./assets/menu.jpg
-```
-
-6. Arranca el bot:
-
-```bash
-npm start
-```
-
-   - La primera vez te pedirá el **número de WhatsApp** del bot (con código de país, sin `+`).
-   - Te mostrará un **código de 8 dígitos** (ej: `1234-5678`).
-   - En tu teléfono: **WhatsApp → Ajustes (o ⋮) → Dispositivos vinculados → Vincular un dispositivo → Vincular con número de teléfono** → escribe el código.
-   - ¡Listo! La sesión queda guardada en `./session` y no volverás a vincular.
-
-7. Para que se reinicie solo si se cae, usa el script:
-
-```bash
-bash start.sh
-```
-
-8. **Dejarlo corriendo en segundo plano** (para que siga aunque cierres Termux):
-
-```bash
-termux-wake-lock
-nohup bash start.sh > bot.log 2>&1 &
-```
-
-Para ver los logs: `tail -f bot.log` · Para detenerlo: `pkill -f index.js`
-
-> ⚠️ En Android, evita que el sistema mate Termux: Ajustes → Batería → Termux → Sin restricciones. Mantén el cargador conectado si puedes.
-
----
-
-## ☁️ Instalación en la nube 24/7 (Docker)
-
-Requisitos: un servidor/VPS con Docker, o cualquier plataforma que ejecute Docker (Railway, Render, Fly.io, Hetzner, DigitalOcean…).
-
-1. Sube esta carpeta a tu servidor (o clónala desde tu repo).
-
-2. **Persiste la sesión y la base de datos** (¡muy importante!): crea un volumen o carpeta en el servidor y enlázala a `/app/session` y `/app/data`. Sin esto, cada reinicio te pediría volver a vincular.
-
-3. Construye y arranca:
-
-```bash
-docker build -t mi-bot .
-docker run -d --name mi-bot \
-  --restart unless-stopped \
-  -v $(pwd)/session:/app/session \
-  -v $(pwd)/data:/app/data \
-  mi-bot
-```
-
-4. Mira los logs para obtener el **código de emparejamiento** la primera vez:
-
-```bash
-docker logs -f mi-bot
-```
-
-Escribe el código en tu teléfono (WhatsApp → Dispositivos vinculados → Vincular con número de teléfono). Como el contenedor no tiene teclado interactivo, puedes pasar el número por variable de entorno en el primer arranque:
-
-```bash
-docker run -d --name mi-bot --restart unless-stopped \
-  -e BOT_NUMBER=5215512345678 \
-  -v $(pwd)/session:/app/session \
-  -v $(pwd)/data:/app/data \
-  mi-bot
-```
-
-(Déjala puesta o quítala después; no molesta.)
-
-5. Si tu plataforma (Railway/Render/Fly) usa un `Dockerfile`, solo sube el proyecto y configura el volumen/persistencia de `session/` y `data/`. En Railway: Settings → Volumes → monta `./session` y `./data`.
 
 ---
 
 ## 🎮 Comandos
 
-Prefijo por defecto: `.` (cámbialo en `config.js`).
+**Multiprefijos:** puedes usar `.` `/` `!` `#` `$` `%` `&` `*` `-` `+` delante de cualquier comando. Ejemplo: `.menu`, `/menu`, `!menu` funcionan igual.
 
-| Comando | Qué hace |
-|---|---|
-| `.menu` | Menú completo con imagen |
-| `.ping` | Velocidad del bot |
-| `.grupo` | Información del grupo |
-| `.fantasmas` | Miembros que nunca escriben o llevan mucho tiempo sin escribir |
-| `.kickfantasmas` | Solo admins. Expulsa fantasmas **pidiendo confirmación** (`sí`/`no`). Nunca expulsa admins ni al dueño |
-| `.actividad` | Más activos y menos activos del grupo |
-| `.mute @usuario` | Silencia a un usuario (sus mensajes se borran) |
-| `.unmute @usuario` | Quita el silencio |
-| `.kick @usuario` | Expulsa a un usuario (solo admins) |
-| `.todos` | Menciona a todos los miembros |
-| `.ruleta [cantidad]` | Ruleta visual para ganar/perder créditos (con tiempo de espera) |
-| `.creditos` | Ver tus créditos e insignias |
-| `.tienda` | Tienda de objetos |
-| `.comprar [número]` | Comprar en la tienda |
-| `.diario` | Recompensa diaria de créditos |
-| `.img [descripción]` | Genera una imagen con IA |
-| `.img` *(respondiendo a un mensaje)* | Genera la imagen usando el texto del mensaje respondido |
-| `.sticker` *(respondiendo a una imagen/video)* | Convierte la imagen/video en sticker |
-| `.antilink on` / `.antilink off` | Activa/desactiva anti-links por grupo (solo admins) |
+Escribe **`.menu`** para ver el menú completo dentro de WhatsApp.
 
-### 💰 Créditos y ruleta
-- Cada usuario empieza con **100 créditos**.
-- Ganas créditos por escribir en el grupo, con `.diario` y con `.ruleta`.
-- La ruleta es visual, con emojis, y tiene tiempo de espera entre usos.
-- Los créditos se guardan aunque el bot se reinicie (`data/db.json`).
+### 🎌 ANIME
+`.hug .kiss .pat .slap .punch .bite .dance .cry .laugh .angry .sad .happy .blush .wave .wink .kill .bully .cuddle .snuggle .love .shy .sleep .eat .run .scared .bored .clap .coffee .sing .tickle .scream .push .jump .stare .comfort .blowkiss .kisscheek .highfive .handhold .bonk .lick`
+Alias en español: `/morder /triste /feliz /amor /timido /comer /correr /aburrido /cafe /beso`
+Uso: `.hug @usuario` → manda el GIF anime con la frase.
 
-### 🛡️ Anti-spam
-- Si un usuario manda **5 mensajes repetidos o muy seguidos**, el bot le borra los mensajes y lo **silencia 5 minutos**, avisando en el grupo: *“@usuario fue silenciado 5 minutos por spam”*.
-- Al pasar los 5 minutos se le quita el mute automáticamente.
-- Los admins y el dueño no se ven afectados. Solo los admins pueden activar/desactivar estas funciones por grupo (`.antilink on/off`).
+### ⬇️ DESCARGAS
+`.tiktok/.tt .facebook/.fb .instagram/.ig/.reel` (pega el link → descarga el vídeo), `.play/.cancion` (canción → audio), `.play2/.mp4` (vídeo), `.mp3` (link → audio), `.spotify/.sp` (link de canción → audio), `.buscar` (busca música sin descargar)
+
+### 💰 ECONOMÍA
+`.balance/.bal .daily/.diario .work/.w .steal/.rob/.robar .slot .ruleta/.rt .coinflip/.cf .ppt .fish/.pescar .hunt/.cazar .mine/.minar .crime .pay .deposit/.dep .withdraw .baltop .cooldowns .math`
+
+### 🎴 GACHA
+`.roll/.rw .claim/.c .harem/.miswaifus .sell/.vender .trade/.cambiar .givechar/.regalar .winfo/.charinfo .wimage/.charimage .vote/.votar .waifusboard/.topwaifus .ginfo`
+Personajes incl. **Arima Kishou 🌟** · Rarezas: común / raro / épico / legendario
+
+### 👥 GRUPO
+`.promote .demote .warn .warns .delwarn .mute .unmute .mutelist .kick .tag .hidetag .groupinfo .topmensajes .clear .welcome .goodbye .antilink .adminonly .economy .gacha .setwelcome .setbye .setgpname .setgpdesc .closet .open`
+Clásicos: `.fantasmas .kickfantasmas .actividad .todos`
+
+### 🤖 IA
+`.ia [pregunta] .chatgpt .nano [descripción]` (imagen IA) · `.img [descripción]`
+
+### ℹ️ INFO
+`.menu .allmenu .help .ping .infobot .info .status .report .video` (vídeo de presentación)
+
+### 👤 PERFIL
+`.profile/.perfil .level/.lvl .count/.mensajes .marry .divorce .setdescription/.setdesc .setbirth .setgenre`
+
+### 🔎 BÚSQUEDA
+`.pinterest/.pin .imagen/.img .ytsearch/.search .tiktoksearch/.ttsearch .wikipedia/.wiki .apk`
+
+### 🔌 SOCKETS (sub-bots)
+`.code .qr .bots/.sockets .join/.unir .setbotname/.setname .setbanner/.setmenubanner .setpfp/.setimage .leave .logout .reload`
+
+### 🏷️ STICKERS
+`.sticker/.s` (con audio si es vídeo 🎵) `.toimg/.toimage .setmeta .newpack .addsticker .packlist .getpack/.pack .delsticker`
+
+### 🛠️ UTILIDADES
+`.hd/.upscale .getpic/.pfp .tourl .grupo .creditos .tienda .comprar`
 
 ---
 
-## 🎨 Imágenes con IA (`.img`)
+## 🎨 Imágenes con IA (`.img` / `.nano`)
 
-Por defecto usa **Pollinations** — **gratis y sin clave** (https://pollinations.ai). No tienes que hacer nada.
+Por defecto usa **Pollinations** — **gratis y sin clave**. No tienes que hacer nada.
 
 Si quieres usar **OpenAI** (de pago):
 1. Consigue una clave en https://platform.openai.com/api-keys
-2. Pégala en `config.js` → `openAiApiKey: 'sk-...'`
-   **o** crea el archivo `.env` con `OPENAI_API_KEY=sk-...` (copia `.env.example`).
+2. Pégala en `config.js` → `openAiApiKey: 'sk-...'` **o** crea el archivo `.env` con `OPENAI_API_KEY=sk-...` (copia `.env.example`).
 3. En `config.js` pon `imageProvider: 'openai'`.
-
-Si el proveedor elegido falla, el bot prueba automáticamente el otro (si hay clave).
 
 ---
 
@@ -198,10 +255,12 @@ Si el proveedor elegido falla, el bot prueba automáticamente el otro (si hay cl
 
 - **“El código no llega / caduca”**: pide un código nuevo reiniciando el bot y úsalo enseguida (caduca rápido).
 - **“loggedOut”**: borra la carpeta `./session` y vuelve a vincular.
-- **El bot no responde en un grupo**: asegúrate de que sea **admin** del grupo (necesita permisos para borrar, silenciar y expulsar).
-- **`.sticker` falla**: instala `ffmpeg` e `imagemagick` (Termux: `pkg install ffmpeg imagemagick`).
-- **Cambiaron algo en `config.js` y no se aplica**: reinicia el bot.
+- **El bot no responde en un grupo**: asegúrate de que sea **admin** del grupo.
+- **`.sticker` / `.play` / descargas fallan**: instala las dependencias de arriba (`ffmpeg`, `imagemagick`, `python`, `yt-dlp`).
+- **`.menu` no muestra comandos nuevos**: actualiza con `git pull` y reinicia.
+- **Cambiaste algo en `config.js` y no se aplica**: reinicia el bot (`Ctrl+C` y `npm start`).
+- **El vídeo de bienvenida no sale**: el bot lo manda al entrar a un grupo como admin, al hacerlo admin, o con el comando `.video`.
 
 ---
 
-Hecho con ❤️ usando [Baileys](https://github.com/WhiskeySockets/Baileys) v7.
+Hecho con ❤️ usando [Baileys](https://github.com/WhiskeySockets/Baileys) v7 · **By Joji Fan x Friends**
