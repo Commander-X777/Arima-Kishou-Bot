@@ -635,7 +635,8 @@ async function manejarMensaje(sock, msg) {
       '📩 Mensaje propio → de:', msg.key.remoteJid,
       '| participante:', msg.key.participant || '-',
       '| alt:', msg.key.participantAlt || msg.key.remoteJidAlt || '-',
-      '| texto:', JSON.stringify(String(txtDbg).slice(0, 60))
+      '| texto:', JSON.stringify(String(txtDbg).slice(0, 60)),
+      '| sock.user:', sock.user?.id || sock.user?.phoneNumber || sock.user?.lid || '-'
     );
   }
   const remoteJid = msg.key.remoteJid;
@@ -658,7 +659,10 @@ async function manejarMensaje(sock, msg) {
   // Mensajes propios (fromMe): si el bot esta conectado con TU numero, tus
   // comandos SI se procesan (eres el duenio probando). Los mensajes que el
   // propio bot envia nunca traen prefijo, asi que no hay bucle.
-  const soyDuenio = esDuenio(sender, sock, senderAlt);
+  // CLAVE: si el mensaje es tuyo (fromMe), eres el duenio SIEMPRE, aunque el
+  // numero venga en formato LID y no coincida. Asi ningun mute/spam/antilink
+  // puede frenar tus comandos cuando pruebas el bot con tu numero.
+  const soyDuenio = msg.key.fromMe || esDuenio(sender, sock, senderAlt);
   if (msg.key.fromMe && !soyDuenio) {
     const textoPrevio = extraerTextoMensaje(msg);
     if (!detectarPrefijo(String(textoPrevio).trim())) return;
@@ -763,7 +767,7 @@ async function manejarMensaje(sock, msg) {
   const argsTexto = texto.slice((prefijoUsado || PREFIX).length + (partes[0] || '').length).trim();
 
   const esAdmin = esGrupo ? esAdminDelGrupo(participantes, sender, senderAlt) : false;
-  const esDuenioFlag = esDuenio(sender, sock, senderAlt);
+  const esDuenioFlag = soyDuenio;
 
   const soloGrupo = async () => {
     if (!esGrupo) { await enviar(sock, remoteJid, '⚠️ Este comando solo funciona dentro de un grupo.'); return true; }
