@@ -356,6 +356,31 @@ Si quieres usar **OpenAI** (de pago):
 
 ---
 
+## 🤖 Chat con IA (`.ia`) — token gratis recomendado
+
+El comando `.ia` ya funciona sin clave: el bot prueba solo **LLM7 → Pollinations** (respaldo automático). Sin clave propia, Pollinations anónimo permite **1 respuesta cada ~45 segundos**, así que a veces verás el aviso `🤖 Pensando…` y tardará un poco.
+
+Para que responda al instante, genera **tu propio token gratis** (tú lo creas, tú lo guardas — **nunca lo pegues en chats ni lo subas a GitHub**):
+
+**Opción A — LLM7 (gratis):**
+1. Entra a https://dash.llm7.io/#/api-keys y crea tu cuenta con tu correo.
+2. Genera un token y cópialo.
+3. En Termux pégalo **solo en tu bot**:
+   ```bash
+   cd ~/Arima-Kishou-Bot
+   cp .env.example .env
+   nano .env   # pega tu token en LLM7_API_KEY=
+   ```
+4. Reinicia el bot (`Ctrl+C` y `npm start`).
+
+**Opción B — Pollinations (gratis):**
+1. Entra a https://enter.pollinations.ai/keys y genera un token.
+2. Pégalo en tu `.env` → `POLLINATIONS_API_KEY=tu-token` y reinicia.
+
+> ⚠️ Si alguien te pide tu token por chat, no lo compartas: es como una contraseña. Solo va dentro de tu archivo `.env` en Termux.
+
+---
+
 ## 🔧 Soluciones rápidas
 
 - **“El código no llega / caduca”**: pide un código nuevo reiniciando el bot y úsalo enseguida (caduca rápido).
