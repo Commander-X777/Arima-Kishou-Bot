@@ -231,6 +231,7 @@ function textoMenu() {
     `${PREFIX}cancion [canción] — Igual que ${PREFIX}play`,
     '',
     `💡 Escribe *${PREFIX}menu* cuando quieras ver esto de nuevo.`,
+    `📋 Escribe *${PREFIX}allmenu* para ver TODOS los comandos.`,
     '',
     `_${config.creatorCredit || 'By Joji Fan x Friends'}_`,
   ];
@@ -525,7 +526,7 @@ function textoMenuCorto() {
     '👥 Grupo · 🤖 IA · 👤 Perfil · 🔎 Búsqueda',
     '🔌 Sockets · 🏷️ Stickers · 🛠️ Utilidades',
     '',
-    `📋 Abajo te mando la lista COMPLETA de comandos 👇`,
+    `📋 Escribe ${PREFIX}allmenu para ver TODOS los comandos 👇`,
     '',
     `_${config.creatorCredit || 'By Joji Fan x Friends'}_`,
   ].join('\n');
@@ -536,7 +537,7 @@ function textoAllMenu() {
   return [
     `*✨ ${config.botName} — MENÚ COMPLETO ✨*`,
     `_${config.presentationText || config.botTheme}_`,
-    `Prefijos: *${PREFIXES.join(' ')}* · ${P}menu y ${P}allmenu muestran todos los comandos`,
+    `Prefijos: *${PREFIXES.join(' ')}* · Menú corto: ${P}menu · Todos los comandos: ${P}allmenu`,
     '',
     '*🎌 ANIME*',
     `${P}hug ${P}kiss ${P}pat ${P}slap ${P}punch ${P}bite ${P}dance ${P}cry ${P}laugh ${P}angry ${P}sad ${P}happy ${P}blush ${P}wave ${P}wink ${P}kill ${P}bully ${P}cuddle ${P}snuggle ${P}love ${P}shy ${P}sleep ${P}eat ${P}run ${P}scared ${P}bored ${P}clap ${P}coffee ${P}sing ${P}tickle ${P}scream ${P}push ${P}jump ${P}stare ${P}comfort ${P}blowkiss ${P}kisscheek ${P}highfive ${P}handhold ${P}bonk ${P}lick`,
@@ -808,15 +809,20 @@ async function manejarMensaje(sock, msg) {
       break;
     }
 
-    // ---------- .menu (foto corta + lista completa en texto) ----------
+    // ---------- .menu (menu corto con foto) ----------
     case 'menu':
     case 'ayuda':
-    case 'help':
+    case 'help': {
+      await enviarConImagen(sock, remoteJid, config.menuImage, textoMenuCorto());
+      break;
+    }
+
+    // ---------- .allmenu (TODOS los comandos, sin corte) ----------
     case 'allmenu':
     case 'menucompleto':
     case 'comandos': {
-      // El pie de foto de WhatsApp corta ~1024 caracteres: se manda un resumen
-      // corto con la imagen y la lista completa en un mensaje de texto aparte.
+      // El pie de foto de WhatsApp corta ~1024 caracteres, por eso la lista
+      // completa (~1800) va en mensaje de texto aparte, sin truncarse.
       await enviarConImagen(sock, remoteJid, config.menuImage, textoMenuCorto());
       await enviar(sock, remoteJid, textoAllMenu());
       break;
