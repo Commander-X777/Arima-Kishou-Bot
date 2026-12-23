@@ -140,19 +140,34 @@ function esAdminDelGrupo2(participantes, sock) {
 }
 
 // ---------------- Permisos ----------------
-function esDuenio(jid) {
-  if (!config.ownerNumber) return false;
-  return U.sameUser(jid, config.ownerNumber + '@s.whatsapp.net');
+function esDuenio(jid, sock, altJid) {
+  const candidatos = [jid, altJid].filter(Boolean).map((x) => U.normJid(x));
+  if (config.ownerNumber) {
+    const duenio = U.normJid(config.ownerNumber + '@s.whatsapp.net');
+    if (candidatos.includes(duenio)) return true;
+  }
+  // Si el bot esta conectado con TU numero, tu eres el duenio aunque no pongas ownerNumber
+  if (sock && sock.user) {
+    const mios = [sock.user.id, sock.user.lid, sock.user.phoneNumber].filter(Boolean).map((x) => U.normJid(x));
+    if (candidatos.some((c) => mios.includes(c))) return true;
+  }
+  return false;
 }
 
-function esAdminDelGrupo(participantes, jid) {
-  const p = (participantes || []).find((x) => U.sameUser(x.id, jid));
-  return !!(p && (p.admin === 'admin' || p.admin === 'superadmin'));
+function esAdminDelGrupo(participantes, jid, altJid) {
+  const ids = [jid, altJid].filter(Boolean).map((x) => U.normJid(x));
+  const p = (participantes || []).find((x) =>
+    [x.id, x.lid, x.phoneNumber].filter(Boolean).some((y) => ids.includes(U.normJid(y)))
+  );
+  return !!(p && (p.admin === 'admin' || p.admin === 'superadmin' || p.isAdmin || p.isSuperAdmin));
 }
 
-function esSuperAdmin(participantes, jid) {
-  const p = (participantes || []).find((x) => U.sameUser(x.id, jid));
-  return !!(p && p.admin === 'superadmin');
+function esSuperAdmin(participantes, jid, altJid) {
+  const ids = [jid, altJid].filter(Boolean).map((x) => U.normJid(x));
+  const p = (participantes || []).find((x) =>
+    [x.id, x.lid, x.phoneNumber].filter(Boolean).some((y) => ids.includes(U.normJid(y)))
+  );
+  return !!(p && (p.admin === 'superadmin' || p.isSuperAdmin));
 }
 
 function nombreVisible(dbUser, fallback) {
@@ -559,13 +574,25 @@ async function manejarMensaje(sock, msg) {
   const remoteJid = msg.key.remoteJid;
   if (!remoteJid) return;
   const esGrupo = remoteJid.endsWith('@g.us');
-  const senderRaw = esGrupo ? (msg.key.participant || '') : remoteJid;
+  // Baileys v7: en grupos LID el participante viene como @lid y el telefono
+  // llega en participantPn / participantAlt. Usamos el PN como sender principal
+  // para que permisos, mute y creditos funcionen igual para todos.
+  const participanteRaw = esGrupo ? (msg.key.participant || '') : remoteJid;
+  const participanteAlt = esGrupo
+    ? (msg.key.participantPn || msg.key.participantAlt || '')
+    : (msg.key.remoteJidAlt || '');
+  const senderRaw =
+    participanteAlt && participanteAlt.endsWith('@s.whatsapp.net')
+      ? participanteAlt
+      : participanteRaw;
   const sender = U.normJid(senderRaw);
+  const senderAlt = U.normJid(participanteAlt || participanteRaw);
   if (!sender || sender === 'status@broadcast') return;
-  // Si el bot esta conectado con TU numero, WhatsApp marca tus mensajes como fromMe.
-  // En ese caso SI procesamos tus comandos (eres el duenio probando tu bot).
-  // Los mensajes que envia el propio bot nunca empiezan con el prefijo, asi que no hay bucle.
-  if (msg.key.fromMe) {
+  // Mensajes propios (fromMe): si el bot esta conectado con TU numero, tus
+  // comandos SI se procesan (eres el duenio probando). Los mensajes que el
+  // propio bot envia nunca traen prefijo, asi que no hay bucle.
+  const soyDuenio = esDuenio(sender, sock, senderAlt);
+  if (msg.key.fromMe && !soyDuenio) {
     const textoPrevio =
       msg.message.conversation ||
       msg.message.extendedTextMessage?.text ||
@@ -613,15 +640,15 @@ async function manejarMensaje(sock, msg) {
     // ¿Está muteado?
     const muteExpira = db.muteInfo(remoteJid, sender);
     const estaMuteado = muteExpira !== null && muteExpira !== undefined;
-    if (estaMuteado && !esDuenio(sender)) {
+    if (estaMuteado && !esDuenio(sender, sock, senderAlt)) {
       await borrarMensaje(sock, msg);
       // Si el mute era temporal y ya expiró, muteInfo ya lo limpió.
       return;
     }
 
     // Anti-spam (solo si el anti-spam global está activo y no es admin/dueño)
-    const esAdmin = esAdminDelGrupo(participantes, sender);
-    if (config.antiSpamEnabled && !esAdmin && !esDuenio(sender) && !db.hasItem(sender, 'antimute')) {
+    const esAdmin = esAdminDelGrupo(participantes, sender, senderAlt);
+    if (config.antiSpamEnabled && !esAdmin && !esDuenio(sender, sock, senderAlt) && !db.hasItem(sender, 'antimute')) {
       if (detectarSpam(remoteJid, sender, texto)) {
         const minutos = config.spamMuteMinutes || 5;
         db.mutear(remoteJid, sender, minutos);
@@ -636,7 +663,7 @@ async function manejarMensaje(sock, msg) {
     }
 
     // Anti-links (configurable por grupo, solo admins lo activan)
-    if (grupo.antilink && texto && U.tieneLink(texto) && !esAdmin && !esDuenio(sender)) {
+    if (grupo.antilink && texto && U.tieneLink(texto) && !esAdmin && !esDuenio(sender, sock, senderAlt)) {
       await borrarMensaje(sock, msg);
       await enviar(
         sock, remoteJid,
@@ -675,8 +702,8 @@ async function manejarMensaje(sock, msg) {
   const args = partes.slice(1);
   const argsTexto = texto.slice((prefijoUsado || PREFIX).length + (partes[0] || '').length).trim();
 
-  const esAdmin = esGrupo ? esAdminDelGrupo(participantes, sender) : false;
-  const esDuenioFlag = esDuenio(sender);
+  const esAdmin = esGrupo ? esAdminDelGrupo(participantes, sender, senderAlt) : false;
+  const esDuenioFlag = esDuenio(sender, sock, senderAlt);
 
   const soloGrupo = async () => {
     if (!esGrupo) { await enviar(sock, remoteJid, '⚠️ Este comando solo funciona dentro de un grupo.'); return true; }
@@ -814,7 +841,7 @@ async function manejarMensaje(sock, msg) {
     case 'kickfantasmas': {
       if (await soloAdmin()) break;
       const lista = calcularFantasmas(grupo, participantes);
-      const expulsables = lista.filter((f) => !esAdminDelGrupo(participantes, f.jid) && !esDuenio(f.jid));
+      const expulsables = lista.filter((f) => !esAdminDelGrupo(participantes, f.jid) && !esDuenio(f.jid, sock));
       if (!expulsables.length) {
         await enviar(sock, remoteJid, '👻 No hay fantasmas expulsables (los admins y el dueño nunca se expulsan).');
         break;
@@ -865,7 +892,7 @@ async function manejarMensaje(sock, msg) {
       const target = objetivoDe(msg, texto);
       if (!target) { await enviar(sock, remoteJid, `⚠️ Menciona a un usuario: ${PREFIX}mute @usuario`); break; }
       if (U.sameUser(target, sender) && !esDuenioFlag) { await enviar(sock, remoteJid, '⚠️ No puedes silenciarte a ti mismo.'); break; }
-      if (esDuenio(target)) { await enviar(sock, remoteJid, '👑 No puedo silenciar al dueño del bot.'); break; }
+      if (esDuenio(target, sock)) { await enviar(sock, remoteJid, '👑 No puedo silenciar al dueño del bot.'); break; }
       if (esAdminDelGrupo(participantes, target) && !esDuenioFlag) { await enviar(sock, remoteJid, '🛡️ No puedes silenciar a un admin del grupo.'); break; }
       db.mutear(remoteJid, target, 0); // permanente hasta .unmute
       await enviar(sock, remoteJid, `🔇 @${U.jidNumber(target)} fue silenciado. Sus mensajes se borrarán automáticamente.\nPara quitarlo: ${PREFIX}unmute @usuario`, { mentions: [target] });
@@ -888,7 +915,7 @@ async function manejarMensaje(sock, msg) {
       const target = objetivoDe(msg, texto);
       if (!target) { await enviar(sock, remoteJid, `⚠️ Menciona a un usuario: ${PREFIX}kick @usuario`); break; }
       if (U.sameUser(target, sender) && !esDuenioFlag) { await enviar(sock, remoteJid, '⚠️ No puedes expulsarte a ti mismo.'); break; }
-      if (esDuenio(target)) { await enviar(sock, remoteJid, '👑 No puedo expulsar al dueño del bot.'); break; }
+      if (esDuenio(target, sock)) { await enviar(sock, remoteJid, '👑 No puedo expulsar al dueño del bot.'); break; }
       if (esAdminDelGrupo(participantes, target) && !esDuenioFlag) { await enviar(sock, remoteJid, '🛡️ No puedes expulsar a un admin del grupo.'); break; }
       const targetUser = db.getUser(target, config.startingCredits);
       if (db.hasItem(target, 'escudo') && targetUser.escudos > 0 && !esDuenioFlag) {
@@ -1670,7 +1697,7 @@ async function manejarMensaje(sock, msg) {
       db.saveNow();
       const motivoWn = argsTexto.replace(/@\d+/g, '').trim();
       await enviar(sock, remoteJid, `⚠️ @${U.jidNumber(targetWn)} recibió una *advertencia* (${listaWn.length}/3)${motivoWn ? `: ${motivoWn}` : ''}\nAl llegar a 3 advertencias será expulsado.`, { mentions: [targetWn] });
-      if (listaWn.length >= 3 && !esAdminDelGrupo(participantes, targetWn) && !esDuenio(targetWn)) {
+      if (listaWn.length >= 3 && !esAdminDelGrupo(participantes, targetWn) && !esDuenio(targetWn, sock)) {
         try { await sock.groupParticipantsUpdate(remoteJid, [targetWn], 'remove'); } catch (_) {}
         db.data.advertencias[remoteJid][targetWn] = [];
         db.saveNow();
@@ -2273,7 +2300,7 @@ async function manejarMensaje(sock, msg) {
         let fallos = 0;
         for (const target of pend.targets) {
           // Doble chequeo de seguridad antes de expulsar
-          if (esAdminDelGrupo(participantes, target) || esDuenio(target)) continue;
+          if (esAdminDelGrupo(participantes, target) || esDuenio(target, sock)) continue;
           try {
             await sock.groupParticipantsUpdate(remoteJid, [target], 'remove');
             ok++;
