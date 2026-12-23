@@ -94,6 +94,64 @@ async function imagenCacheada(src) {
   return buf;
 }
 
+// ---------------- Media de mensajes (foto/video/sticker) ----------------
+// WhatsApp a veces envuelve la foto/video en mensajes efimeros o de una
+// sola vista (ephemeralMessage / viewOnceMessage). Hay que desenrollarlos
+// para que responder a una foto con .sticker siempre funcione.
+function desenrollarMensaje(message) {
+  let m = message || {};
+  for (let i = 0; i < 6; i++) {
+    const inner =
+      m.ephemeralMessage?.message ||
+      m.viewOnceMessage?.message ||
+      m.viewOnceMessageV2?.message ||
+      m.viewOnceMessageV2Extension?.message ||
+      m.documentWithCaptionMessage?.message ||
+      null;
+    if (!inner) break;
+    m = inner;
+  }
+  return m;
+}
+
+// Extrae el mensaje citado (respondido) ya desenrollado, o {} si no hay.
+function mensajeCit(citado) {
+  return desenrollarMensaje(citado || {});
+}
+
+// Busca el media usable (imagen, video o sticker) en el mensaje actual
+// o en el respondido. Devuelve { media, tipo } o null.
+function buscarMediaMensaje(msg) {
+  const actual = desenrollarMensaje(msg && msg.message);
+  if (actual.imageMessage) return { media: actual.imageMessage, tipo: 'image' };
+  if (actual.videoMessage) return { media: actual.videoMessage, tipo: 'video' };
+  const ctx = actual.extendedTextMessage?.contextInfo;
+  const citado = mensajeCit(ctx?.quotedMessage);
+  if (citado.imageMessage) return { media: citado.imageMessage, tipo: 'image' };
+  if (citado.videoMessage) return { media: citado.videoMessage, tipo: 'video' };
+  if (citado.stickerMessage) return { media: citado.stickerMessage, tipo: 'sticker' };
+  // Respaldo: cualquier clave *Message con mimetype/url/mediaKey
+  const origenes = [actual, citado];
+  for (const org of origenes) {
+    for (const k of Object.keys(org || {})) {
+      const v = org[k];
+      if (k.endsWith('Message') && v && (v.mimetype || v.url || v.mediaKey)) {
+        const tipo = k.includes('video') ? 'video' : k.includes('sticker') ? 'sticker' : 'image';
+        return { media: v, tipo };
+      }
+    }
+  }
+  return null;
+}
+
+// Descarga el media (imagen/video/sticker) a Buffer.
+async function descargarMediaMensaje(media, tipo) {
+  const stream = await downloadContentFromMessage(media, tipo);
+  const chunks = [];
+  for await (const chunk of stream) chunks.push(chunk);
+  return Buffer.concat(chunks);
+}
+
 // ---------------- Utilidades de envío ----------------
 async function enviar(sock, jid, texto, opciones = {}) {
   return sock.sendMessage(jid, { text: texto, ...opciones });
@@ -1386,57 +1444,29 @@ async function manejarMensaje(sock, msg) {
     case 'sticker': {
       const avisoSticker = await enviar(sock, remoteJid, '⏳ Sticker: procesando…').catch(() => null);
       try {
-        const citado = msg.message?.extendedTextMessage?.contextInfo?.quotedMessage;
-        const ctx = msg.message?.extendedTextMessage?.contextInfo;
+        // Foto/video/sticker adjunto (caption .sticker) o respondido.
+        // buscarMediaMensaje desenrolla mensajes efimeros / una sola vista.
+        const encontrado = buscarMediaMensaje(msg);
         let bufferMedia = null;
-
-        const descargar = async (mediaMsg) => {
-          const stream = await downloadContentFromMessage(mediaMsg, mediaMsg.mimetype?.startsWith('video') ? 'video' : 'image');
-          const chunks = [];
-          for await (const chunk of stream) chunks.push(chunk);
-          return Buffer.concat(chunks);
-        };
-
-        // 1) Imagen/video adjunto en el mismo mensaje (caption .sticker)
-        if (msg.message.imageMessage) {
-          bufferMedia = await descargar(msg.message.imageMessage);
-        } else if (msg.message.videoMessage) {
-          bufferMedia = await descargar(msg.message.videoMessage);
-        }
-
-        // 2) Imagen/video respondido (reply)
-        if (!bufferMedia && citado && (citado.imageMessage || citado.videoMessage)) {
-          bufferMedia = await descargar(citado.imageMessage || citado.videoMessage);
-        }
-
-        // 3) Respaldo: primer media del mensaje citado con cualquier clave
-        if (!bufferMedia && citado) {
-          for (const k of Object.keys(citado)) {
-            if (k.endsWith('Message') && citado[k] && (citado[k].mimetype || citado[k].url || citado[k].mediaKey)) {
-              try { bufferMedia = await descargar(citado[k]); } catch (_) {}
-              if (bufferMedia) break;
-            }
-          }
+        if (encontrado) {
+          bufferMedia = await descargarMediaMensaje(encontrado.media, encontrado.tipo);
         }
 
         if (!bufferMedia || bufferMedia.length === 0) {
-          await enviar(sock, remoteJid, `🖼️ No encontré ninguna imagen/video.\n\nForma correcta: deja el dedo apretado sobre una foto → Responder → escribe *${PREFIX}sticker*`);
+          await enviar(sock, remoteJid, `🖼️ No encontré ninguna imagen/video/sticker.\n\nForma correcta: deja el dedo apretado sobre una foto o video → Responder → escribe *${PREFIX}sticker*`);
           break;
         }
 
-        if (avisoSticker) {
-          await enviar(sock, remoteJid, `✅ Imagen recibida (${Math.round(bufferMedia.length / 1024)} KB). Convirtiendo…`);
-        }
         const webp = await aSticker(bufferMedia);
         // Si venia de un VIDEO con sonido, el sticker suena igual que el video
-        const esVideo = !!(msg.message.videoMessage || citado?.videoMessage);
+        const esVideo = encontrado && encontrado.tipo === 'video';
         let audioSticker = null;
         if (esVideo) {
           audioSticker = await extraerAudioSticker(bufferMedia).catch(() => null);
         }
         if (audioSticker) {
           await sock.sendMessage(remoteJid, { sticker: webp, sound: audioSticker });
-          await enviar(sock, remoteJid, '🔊 Sticker con audio creado (con el sonido del video).');
+          await enviar(sock, remoteJid, `🔊 Sticker con audio creado (con el sonido del video, máx. 30 s).\n_${CREDITO_FIJO}_`);
         } else {
           await sock.sendMessage(remoteJid, { sticker: webp });
         }
@@ -2393,19 +2423,12 @@ async function manejarMensaje(sock, msg) {
       mem._forzarSticker = true;
       // replicar descarga simple (imagen adjunta o respondida)
       try {
-        const citadoS = msg.message?.extendedTextMessage?.contextInfo?.quotedMessage;
+        const encontradoS = buscarMediaMensaje(msg);
         let bufferS = null;
-        const descargarS = async (mediaMsg) => {
-          const streamS = await downloadContentFromMessage(mediaMsg, mediaMsg.mimetype?.startsWith('video') ? 'video' : 'image');
-          const chunksS = []; for await (const chS of streamS) chunksS.push(chS);
-          return Buffer.concat(chunksS);
-        };
-        if (msg.message.imageMessage) bufferS = await descargarS(msg.message.imageMessage);
-        else if (msg.message.videoMessage) bufferS = await descargarS(msg.message.videoMessage);
-        else if (citadoS && (citadoS.imageMessage || citadoS.videoMessage)) bufferS = await descargarS(citadoS.imageMessage || citadoS.videoMessage);
-        if (!bufferS) { await enviar(sock, remoteJid, `🖼️ Responde a una imagen/video con ${PREFIX}s`); break; }
+        if (encontradoS) bufferS = await descargarMediaMensaje(encontradoS.media, encontradoS.tipo);
+        if (!bufferS) { await enviar(sock, remoteJid, `🖼️ Responde a una imagen/video/sticker con ${PREFIX}s`); break; }
         const webpS = await aSticker(bufferS);
-        const esVideoS = !!(msg.message.videoMessage || citadoS?.videoMessage);
+        const esVideoS = encontradoS && encontradoS.tipo === 'video';
         let audioS = null;
         if (esVideoS) audioS = await extraerAudioSticker(bufferS).catch(() => null);
         if (audioS) await sock.sendMessage(remoteJid, { sticker: webpS, sound: audioS });
@@ -2445,16 +2468,9 @@ async function manejarMensaje(sock, msg) {
       const idPackA = (args[0] || '').trim();
       const packA = db.data.packs[idPackA];
       if (!packA) { await enviar(sock, remoteJid, `📦 Ese pack no existe. Crea uno con ${PREFIX}newpack [nombre]`); break; }
-      const citadoA = msg.message?.extendedTextMessage?.contextInfo?.quotedMessage;
+      const encontradoA = buscarMediaMensaje(msg);
       let bufferA = null;
-      const descargarA = async (mediaMsg) => {
-        const streamA = await downloadContentFromMessage(mediaMsg, mediaMsg.mimetype?.startsWith('video') ? 'video' : 'image');
-        const chunksA = []; for await (const chA of streamA) chunksA.push(chA);
-        return Buffer.concat(chunksA);
-      };
-      if (msg.message.imageMessage) bufferA = await descargarA(msg.message.imageMessage);
-      else if (msg.message.videoMessage) bufferA = await descargarA(msg.message.videoMessage);
-      else if (citadoA && (citadoA.imageMessage || citadoA.videoMessage || citadoA.stickerMessage)) bufferA = await descargarA(citadoA.imageMessage || citadoA.videoMessage || citadoA.stickerMessage);
+      if (encontradoA) bufferA = await descargarMediaMensaje(encontradoA.media, encontradoA.tipo);
       if (!bufferA) { await enviar(sock, remoteJid, `📦 Responde a una imagen/video/sticker con ${PREFIX}addsticker ${idPackA}`); break; }
       const webpA = await aSticker(bufferA);
       packA.stickers.push(webpA.toString('base64'));
