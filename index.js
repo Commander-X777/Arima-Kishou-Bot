@@ -181,24 +181,33 @@ function construirMensajeMedia(media, tipo, msgOriginal, encontrado) {
 
 async function descargarMediaMensaje(media, tipo, sock, msgOriginal, encontrado) {
   let ultimoError = null;
-  for (let intento = 1; intento <= 3; intento++) {
+  // Intento 1: descarga normal con el enlace que trae el mensaje.
+  // Intento 2: renovacion real con sock.updateMediaMessage (le pide al
+  // aparato original que vuelva a subir la media y devuelve directPath
+  // fresco). Esto corrige "Failed to fetch stream" (404/410) y tambien
+  // "Media MAC mismatch", que ocurre cuando la URL regenerada desde un
+  // directPath viejo apunta a otro contenido que no usa la mediaKey.
+  for (let intento = 1; intento <= 2; intento++) {
     try {
       if (sock && typeof sock.downloadMediaMessage === 'function' && msgOriginal) {
-        const mensajeCompleto = construirMensajeMedia(media, tipo, msgOriginal, encontrado);
+        let mensajeCompleto = construirMensajeMedia(media, tipo, msgOriginal, encontrado);
+        let mediaActual = media;
+        if (intento === 2) {
+          if (typeof sock.updateMediaMessage !== 'function') {
+            throw new Error('Este Baileys no trae updateMediaMessage para renovar el enlace');
+          }
+          console.log('🔄 Renovando media con updateMediaMessage para el mensaje', mensajeCompleto.key?.id || '(sin id)');
+          mensajeCompleto = await sock.updateMediaMessage(mensajeCompleto);
+          const claveTipo2 = tipo === 'video' ? 'videoMessage' : tipo === 'sticker' ? 'stickerMessage' : 'imageMessage';
+          mediaActual = mensajeCompleto?.message?.[claveTipo2] || media;
+        }
         const ctxDescarga = {
           reuploadRequest: async (msg) => {
-            // Baileys 7.3 no expone sock.reuploadMedia. La renovacion se
-            // hace regenerando la URL desde directPath (no caduca) con
-            // mediaKey, usando el host vigente del socket.
-            console.log('🔄 Enlace caducado: regenerando URL desde directPath para el mensaje', msg?.key?.id || '(sin id)');
-            const contenido = msg?.message || {};
-            const claveTipo = Object.keys(contenido).find((k) => k.endsWith('Message')) || 'imageMessage';
-            const mediaViejo = contenido[claveTipo] || {};
-            const mediaNuevo = { ...mediaViejo };
-            if (mediaViejo.directPath && typeof sock.getMediaUrl === 'function') {
-              mediaNuevo.url = sock.getMediaUrl(mediaViejo.directPath);
-            }
-            return { key: msg.key, message: { [claveTipo]: mediaNuevo } };
+            // Renovacion real: Baileys pide al aparato original que
+            // vuelva a subir la media y devuelve un directPath fresco
+            // que si corresponde a esta mediaKey.
+            console.log('🔄 Enlace caducado: renovando con updateMediaMessage para el mensaje', msg?.key?.id || '(sin id)');
+            return sock.updateMediaMessage(msg);
           },
           logger: pino({ level: 'silent' }),
         };
@@ -206,9 +215,7 @@ async function descargarMediaMensaje(media, tipo, sock, msgOriginal, encontrado)
         if (buf && buf.length) return buf;
         throw new Error('La descarga desde WhatsApp llegó vacía');
       }
-      // Respaldo: si el media trae directPath, Baileys ya prefiere esa
-      // ruta sobre la url temporal (messages-media.js:714-728).
-      const stream = await downloadContentFromMessage(media, tipo, sock && typeof sock.getMediaUrl === 'function' ? {} : {});
+      const stream = await downloadContentFromMessage(mediaActual || media, tipo);
       const chunks = [];
       for await (const chunk of stream) chunks.push(chunk);
       const buf = Buffer.concat(chunks);
@@ -217,8 +224,8 @@ async function descargarMediaMensaje(media, tipo, sock, msgOriginal, encontrado)
     } catch (e) {
       ultimoError = e;
       const statusTxt = e?.output?.statusCode ?? e?.status ?? '?';
-      console.error(`⚠️  Descarga de media intento ${intento}/3 falló [status ${statusTxt}]:`, e.message);
-      if (intento < 3) await new Promise((r) => setTimeout(r, intento * 800));
+      console.error(`⚠️  Descarga de media intento ${intento}/2 falló [status ${statusTxt}]:`, e.message);
+      if (intento < 2) await new Promise((r) => setTimeout(r, 800));
     }
   }
   throw ultimoError || new Error('No se pudo descargar la imagen/video desde WhatsApp');
