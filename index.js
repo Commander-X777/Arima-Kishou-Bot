@@ -20,6 +20,7 @@ const {
   useMultiFileAuthState,
   fetchLatestBaileysVersion,
   jidNormalizedUser,
+  downloadContentFromMessage,
 } = require('@whiskeysockets/baileys');
 
 const config = require('./config');
@@ -443,7 +444,18 @@ async function manejarMensaje(sock, msg) {
   const senderRaw = esGrupo ? (msg.key.participant || '') : remoteJid;
   const sender = U.normJid(senderRaw);
   if (!sender || sender === 'status@broadcast') return;
-  if (msg.key.fromMe) return; // Ignora los mensajes del propio bot
+  // Si el bot esta conectado con TU numero, WhatsApp marca tus mensajes como fromMe.
+  // En ese caso SI procesamos tus comandos (eres el duenio probando tu bot).
+  // Los mensajes que envia el propio bot nunca empiezan con el prefijo, asi que no hay bucle.
+  if (msg.key.fromMe) {
+    const textoPrevio =
+      msg.message.conversation ||
+      msg.message.extendedTextMessage?.text ||
+      msg.message.imageMessage?.caption ||
+      msg.message.videoMessage?.caption ||
+      '';
+    if (!String(textoPrevio).trim().startsWith(PREFIX)) return;
+  }
 
   const textoCrudo =
     msg.message.conversation ||
@@ -547,17 +559,12 @@ async function manejarMensaje(sock, msg) {
     // ---------- .ping ----------
     case 'ping': {
       const t0 = Date.now();
-      const enviado = await enviar(sock, remoteJid, '🏓 Pong…');
-      const ms = Date.now() - t0;
       const uptimeMin = Math.floor((Date.now() - mem.inicio) / 60000);
-      try {
-        await sock.sendMessage(remoteJid, {
-          text: `🏓 *Pong!* Latencia: *${ms} ms*\n⏱️ Bot activo desde hace ${uptimeMin} min.\n💰 Tus créditos: ${user.creditos}`,
-          edit: enviado.key,
-        });
-      } catch (_) {
-        await enviar(sock, remoteJid, `🏓 *Pong!* Latencia: *${ms} ms*`);
-      }
+      const ms = Date.now() - t0;
+      await enviar(
+        sock, remoteJid,
+        `🏓 *Pong!* Latencia: *${ms} ms*\n⏱️ Bot activo desde hace ${uptimeMin} min.\n💰 Tus créditos: *${user.creditos}*\n\nSi ves esto, los comandos funcionan ✅`
+      );
       break;
     }
 
@@ -865,47 +872,55 @@ async function manejarMensaje(sock, msg) {
 
     // ---------- .sticker ----------
     case 'sticker': {
-      const citado = msg.message?.extendedTextMessage?.contextInfo?.quotedMessage;
-      const ctx = msg.message?.extendedTextMessage?.contextInfo;
-      let bufferMedia = null;
-      let mime = '';
-
-      // 1) Imagen/video adjunto en el mismo mensaje (con caption .sticker)
-      if (msg.message.imageMessage) {
-        mime = msg.message.imageMessage.mimetype || 'image/jpeg';
-        bufferMedia = await sock.downloadMediaMessage(msg, 'buffer', {}, { logger: undefined, reuploadRequest: sock.updateMediaMessage });
-      } else if (msg.message.videoMessage) {
-        mime = msg.message.videoMessage.mimetype || 'video/mp4';
-        bufferMedia = await sock.downloadMediaMessage(msg, 'buffer', {}, { logger: undefined, reuploadRequest: sock.updateMediaMessage });
-      }
-
-      // 2) Imagen/video respondido
-      if (!bufferMedia && citado && (citado.imageMessage || citado.videoMessage)) {
-        const fakeMsg = {
-          key: {
-            remoteJid,
-            id: ctx?.stanzaId,
-            participant: ctx?.participant,
-          },
-          message: citado,
-        };
-        mime = (citado.imageMessage || citado.videoMessage).mimetype || '';
-        bufferMedia = await sock.downloadMediaMessage(fakeMsg, 'buffer', {}, { logger: undefined, reuploadRequest: sock.updateMediaMessage });
-      }
-
-      if (!bufferMedia) {
-        await enviar(sock, remoteJid, `🖼️ Responde a una imagen o video con ${PREFIX}sticker, o envía una imagen con el texto ${PREFIX}sticker.`);
-        break;
-      }
-
-      const aviso = await enviar(sock, remoteJid, '⏳ Convirtiendo en sticker…');
+      const avisoSticker = await enviar(sock, remoteJid, '⏳ Sticker: procesando…').catch(() => null);
       try {
+        const citado = msg.message?.extendedTextMessage?.contextInfo?.quotedMessage;
+        const ctx = msg.message?.extendedTextMessage?.contextInfo;
+        let bufferMedia = null;
+
+        const descargar = async (mediaMsg) => {
+          const stream = await downloadContentFromMessage(mediaMsg, mediaMsg.mimetype?.startsWith('video') ? 'video' : 'image');
+          const chunks = [];
+          for await (const chunk of stream) chunks.push(chunk);
+          return Buffer.concat(chunks);
+        };
+
+        // 1) Imagen/video adjunto en el mismo mensaje (caption .sticker)
+        if (msg.message.imageMessage) {
+          bufferMedia = await descargar(msg.message.imageMessage);
+        } else if (msg.message.videoMessage) {
+          bufferMedia = await descargar(msg.message.videoMessage);
+        }
+
+        // 2) Imagen/video respondido (reply)
+        if (!bufferMedia && citado && (citado.imageMessage || citado.videoMessage)) {
+          bufferMedia = await descargar(citado.imageMessage || citado.videoMessage);
+        }
+
+        // 3) Respaldo: primer media del mensaje citado con cualquier clave
+        if (!bufferMedia && citado) {
+          for (const k of Object.keys(citado)) {
+            if (k.endsWith('Message') && citado[k] && (citado[k].mimetype || citado[k].url || citado[k].mediaKey)) {
+              try { bufferMedia = await descargar(citado[k]); } catch (_) {}
+              if (bufferMedia) break;
+            }
+          }
+        }
+
+        if (!bufferMedia || bufferMedia.length === 0) {
+          await enviar(sock, remoteJid, `🖼️ No encontré ninguna imagen/video.\n\nForma correcta: deja el dedo apretado sobre una foto → Responder → escribe *${PREFIX}sticker*`);
+          break;
+        }
+
+        if (avisoSticker) {
+          await enviar(sock, remoteJid, `✅ Imagen recibida (${Math.round(bufferMedia.length / 1024)} KB). Convirtiendo…`);
+        }
         const webp = await aSticker(bufferMedia);
         await sock.sendMessage(remoteJid, { sticker: webp });
       } catch (e) {
-        await enviar(sock, remoteJid, `❌ No pude crear el sticker: ${e.message}`);
+        console.error('⚠️ Error en .sticker:', e.message);
+        await enviar(sock, remoteJid, `❌ Error al crear el sticker: ${e.message}\n\nEn Termux instala las herramientas:\npkg install ffmpeg imagemagick -y`);
       }
-      void aviso;
       break;
     }
 
