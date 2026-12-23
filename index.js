@@ -1457,13 +1457,16 @@ async function manejarMensaje(sock, msg) {
           break;
         }
 
-        const webp = await aSticker(bufferMedia);
-        // Si venia de un VIDEO con sonido, el sticker suena igual que el video
+        // Si venia de un VIDEO con sonido, el sticker suena igual que el video.
+        // El audio se detecta ANTES de generar el sticker: si llevara sonido,
+        // la animacion debe quedar dentro de los limites oficiales de
+        // WhatsApp (<= 500 KB y <= 10 s) o WhatsApp descarta el audio.
         const esVideo = encontrado && encontrado.tipo === 'video';
         let audioSticker = null;
         if (esVideo) {
           audioSticker = await extraerAudioSticker(bufferMedia).catch(() => null);
         }
+        const webp = await aSticker(bufferMedia, { conSonido: !!audioSticker });
         if (audioSticker) {
           await sock.sendMessage(remoteJid, { sticker: webp, sound: audioSticker });
           await enviar(sock, remoteJid, `🔊 Sticker con audio creado (con el sonido del video, máx. 30 s).\n_${CREDITO_FIJO}_`);
@@ -2432,10 +2435,10 @@ async function manejarMensaje(sock, msg) {
         let bufferS = null;
         if (encontradoS) bufferS = await descargarMediaMensaje(encontradoS.media, encontradoS.tipo);
         if (!bufferS) { await enviar(sock, remoteJid, `🖼️ Responde a una imagen/video/sticker con ${PREFIX}s`); break; }
-        const webpS = await aSticker(bufferS);
         const esVideoS = encontradoS && encontradoS.tipo === 'video';
         let audioS = null;
         if (esVideoS) audioS = await extraerAudioSticker(bufferS).catch(() => null);
+        const webpS = await aSticker(bufferS, { conSonido: !!audioS });
         if (audioS) await sock.sendMessage(remoteJid, { sticker: webpS, sound: audioS });
         else await sock.sendMessage(remoteJid, { sticker: webpS });
       } catch (e) {
