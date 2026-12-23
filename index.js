@@ -321,17 +321,52 @@ function detectarSpam(grupoJid, userJid, texto) {
   return false;
 }
 
-// ---------------- Extraer objetivo (@mención o respuesta) ----------------
+// Mensaje interno desempaquetando ephemeral/viewOnce (para leer contextInfo
+// cuando el chat tiene mensajes temporales activados).
+function mensajeInterno(msg) {
+  let m = msg && msg.message ? msg.message : {};
+  for (let i = 0; i < 5; i++) {
+    const inner =
+      m.ephemeralMessage?.message ||
+      m.viewOnceMessage?.message ||
+      m.viewOnceMessageV2?.message ||
+      m.viewOnceMessageV2Extension?.message ||
+      m.documentWithCaptionMessage?.message ||
+      null;
+    if (!inner) break;
+    m = inner;
+  }
+  return m;
+}
+
+// ---------------- Extraer objetivo (@mención o respuesta a un mensaje) ----------------
+// Orden: 1) respuesta a un mensaje (contextInfo.participant / participantPn),
+//        2) @mención en el comando, 3) número escrito en el texto.
 function objetivoDe(msg, texto) {
-  const ctx = msg.message?.extendedTextMessage?.contextInfo;
+  const m = mensajeInterno(msg);
+  const ctx =
+    m.extendedTextMessage?.contextInfo ||
+    m.imageMessage?.contextInfo ||
+    m.videoMessage?.contextInfo ||
+    m.documentMessage?.contextInfo ||
+    null;
+  // 1) Respondiste al mensaje de alguien: ese es el objetivo.
+  const respPn = ctx?.participantPn;
+  if (respPn) return U.normJid(respPn);
+  if (ctx?.participant) return U.normJid(ctx.participant);
+  // 2) @mencion en el comando (en grupos LID puede venir el alterno PN).
   const mencionados = ctx?.mentionedJid || [];
-  if (mencionados.length) return U.normJid(mencionados[0]);
-  const args = texto.trim().split(/\s+/).slice(1);
+  if (mencionados.length) {
+    const alt = ctx.mentionedJidAlt || [];
+    const elegido = alt[0] && String(alt[0]).endsWith('@s.whatsapp.net') ? alt[0] : mencionados[0];
+    return U.normJid(elegido);
+  }
+  // 3) Numero escrito en el texto.
+  const args = String(texto || '').trim().split(/\s+/).slice(1);
   for (const a of args) {
     const limpio = a.replace(/[^0-9]/g, '');
     if (limpio.length >= 7) return limpio + '@s.whatsapp.net';
   }
-  if (ctx?.participant) return U.normJid(ctx.participant);
   return null;
 }
 
@@ -531,9 +566,18 @@ function textoMenuCorto() {
     `👑 Dueño: *${config.ownerName}*`,
     `Prefijos: *${PREFIXES.join(' ')}*`,
     '',
-    '🎌 Anime · ⬇️ Descargas · 💰 Economía · 🎴 Gacha',
-    '👥 Grupo · 🤖 IA · 👤 Perfil · 🔎 Búsqueda',
-    '🔌 Sockets · 🏷️ Stickers · 🛠️ Utilidades',
+    '*📋 Categorías*',
+    '🎌 Anime',
+    '⬇️ Descargas',
+    '💰 Economía',
+    '🎴 Gacha',
+    '👥 Grupo',
+    '🤖 IA',
+    '👤 Perfil',
+    '🔎 Búsqueda',
+    '🔌 Sockets',
+    '🏷️ Stickers',
+    '🛠️ Utilidades',
     '',
     `📋 Escribe ${PREFIX}allmenu para ver TODOS los comandos 👇`,
     '',
@@ -546,48 +590,72 @@ function textoAllMenu() {
   return [
     `*✨ ${config.botName} — MENÚ COMPLETO ✨*`,
     `_${config.presentationText || config.botTheme}_`,
-    `Prefijos: *${PREFIXES.join(' ')}* · Menú corto: ${P}menu · Todos los comandos: ${P}allmenu`,
+    `Prefijos: *${PREFIXES.join(' ')}*`,
+    `Corto: ${P}menu · Todos: ${P}allmenu`,
     '',
     '*🎌 ANIME*',
-    `${P}hug ${P}kiss ${P}pat ${P}slap ${P}punch ${P}bite ${P}dance ${P}cry ${P}laugh ${P}angry ${P}sad ${P}happy ${P}blush ${P}wave ${P}wink ${P}kill ${P}bully ${P}cuddle ${P}snuggle ${P}love ${P}shy ${P}sleep ${P}eat ${P}run ${P}scared ${P}bored ${P}clap ${P}coffee ${P}sing ${P}tickle ${P}scream ${P}push ${P}jump ${P}stare ${P}comfort ${P}blowkiss ${P}kisscheek ${P}highfive ${P}handhold ${P}bonk ${P}lick`,
+    `${P}hug ${P}kiss ${P}pat ${P}slap ${P}punch`,
+    `${P}bite ${P}dance ${P}cry ${P}laugh ${P}angry`,
+    `${P}sad ${P}happy ${P}blush ${P}wave ${P}wink`,
+    `${P}kill ${P}bully ${P}cuddle ${P}snuggle ${P}love`,
+    `${P}shy ${P}sleep ${P}eat ${P}run ${P}scared`,
+    `${P}bored ${P}clap ${P}coffee ${P}sing ${P}tickle`,
+    `${P}scream ${P}push ${P}jump ${P}stare ${P}comfort`,
+    `${P}blowkiss ${P}kisscheek ${P}highfive ${P}handhold ${P}bonk`,
+    `${P}lick`,
     '_(Alias: /morder /triste /feliz /amor /timido /comer /correr /aburrido /cafe /beso)_',
     '',
     '*⬇️ DESCARGAS*',
-    `${P}tiktok [link] ${P}facebook ${P}instagram ${P}play [canción] ${P}play2 ${P}mp3 ${P}mp4 ${P}spotify`,
-    '_(También: /tt /fb /ig /reel /sp)_',
+    `${P}tiktok ${P}facebook ${P}instagram ${P}play ${P}play2`,
+    `${P}mp3 ${P}mp4 ${P}spotify`,
+    '_(También: /tt /fb /ig /reel /sp · Pega el link o el nombre)_',
     '',
     '*💰 ECONOMÍA*',
-    `${P}balance ${P}daily ${P}work ${P}steal ${P}slot ${P}ruleta ${P}coinflip ${P}ppt ${P}fish ${P}hunt ${P}mine ${P}crime ${P}pay ${P}deposit ${P}withdraw ${P}baltop ${P}math`,
+    `${P}balance ${P}daily ${P}work ${P}steal ${P}slot`,
+    `${P}ruleta ${P}coinflip ${P}ppt ${P}fish ${P}hunt`,
+    `${P}mine ${P}crime ${P}pay ${P}deposit ${P}withdraw`,
+    `${P}baltop ${P}math`,
     '_(Alias: /bal /diario /w /robar /rt /cf /cazar /dep)_',
     '',
     '*🎴 GACHA*',
-    `${P}roll ${P}claim ${P}harem ${P}sell ${P}trade ${P}vote ${P}waifusboard`,
+    `${P}roll ${P}claim ${P}harem ${P}sell ${P}trade`,
+    `${P}vote ${P}waifusboard`,
     '_(Alias: /rw /c /vender /cambiar /votar)_',
     '',
     '*👥 GRUPO*',
-    `${P}promote ${P}demote ${P}warn ${P}warns ${P}delwarn ${P}mute ${P}unmute ${P}kick ${P}tag ${P}hidetag ${P}groupinfo ${P}topmensajes ${P}welcome ${P}goodbye ${P}antilink ${P}adminonly ${P}economy ${P}gacha ${P}setwelcome ${P}setgpname ${P}setgpdesc ${P}closet ${P}open`,
+    `${P}promote ${P}demote ${P}warn ${P}warns ${P}delwarn`,
+    `${P}mute ${P}unmute ${P}kick ${P}tag ${P}hidetag`,
+    `${P}groupinfo ${P}topmensajes ${P}welcome ${P}goodbye ${P}antilink`,
+    `${P}adminonly ${P}economy ${P}gacha ${P}setwelcome ${P}setgpname`,
+    `${P}setgpdesc ${P}closet ${P}open`,
     '',
     '*🤖 IA*',
-    `${P}ia [pregunta] ${P}chatgpt ${P}nano [descripción de imagen]`,
+    `${P}ia ${P}chatgpt ${P}nano ${P}img`,
+    '_(Ej: .ia hola · .nano un gato)_',
     '',
     '*ℹ️ INFO*',
-    `${P}menu ${P}allmenu ${P}help ${P}ping ${P}infobot ${P}status ${P}report`,
+    `${P}menu ${P}allmenu ${P}help ${P}ping ${P}infobot`,
+    `${P}status ${P}report ${P}video`,
     '',
     '*👤 PERFIL*',
-    `${P}profile ${P}level ${P}count ${P}marry ${P}divorce ${P}setdescription ${P}setbirth ${P}setgenre`,
+    `${P}profile ${P}level ${P}count ${P}marry ${P}divorce`,
+    `${P}setdescription ${P}setbirth ${P}setgenre`,
     '',
     '*🔎 BÚSQUEDA*',
-    `${P}pinterest ${P}imagen ${P}img ${P}ytsearch ${P}search ${P}tiktoksearch ${P}wikipedia`,
+    `${P}pinterest ${P}imagen ${P}img ${P}ytsearch ${P}search`,
+    `${P}tiktoksearch ${P}wikipedia`,
     '',
     '*🔌 SOCKETS (sub-bots)*',
-    `${P}code ${P}qr ${P}bots ${P}join ${P}setbotname ${P}setbanner ${P}setpfp ${P}leave ${P}reload`,
+    `${P}code ${P}qr ${P}bots ${P}join ${P}setbotname`,
+    `${P}setbanner ${P}setpfp ${P}leave ${P}reload`,
     '',
     '*🏷️ STICKERS*',
-    `${P}sticker ${P}s ${P}toimg ${P}setmeta ${P}newpack ${P}addsticker ${P}packlist ${P}delsticker`,
+    `${P}sticker ${P}s ${P}toimg ${P}setmeta ${P}newpack`,
+    `${P}addsticker ${P}packlist ${P}delsticker`,
     '',
     '*🛠️ UTILIDADES*',
     `${P}hd ${P}getpic ${P}pfp ${P}tourl ${P}video`,
-    `_( ${P}video manda el vídeo de presentación de Arima Kishou )_`,
+    '_(${P}video manda el vídeo de presentación)_',
     '',
     `_${config.creatorCredit || 'By Joji Fan x Friends'}_`,
   ].join('\n');
@@ -964,7 +1032,7 @@ async function manejarMensaje(sock, msg) {
     case 'mute': {
       if (await soloAdmin()) break;
       const target = objetivoDe(msg, texto);
-      if (!target) { await enviar(sock, remoteJid, `⚠️ Menciona a un usuario: ${PREFIX}mute @usuario`); break; }
+      if (!target) { await enviar(sock, remoteJid, `⚠️ Menciona a un usuario o responde a su mensaje: ${PREFIX}mute @usuario`); break; }
       if (U.sameUser(target, sender) && !esDuenioFlag) { await enviar(sock, remoteJid, '⚠️ No puedes silenciarte a ti mismo.'); break; }
       if (esDuenio(target, sock)) { await enviar(sock, remoteJid, '👑 No puedo silenciar al dueño del bot.'); break; }
       if (esAdminDelGrupo(participantes, target) && !esDuenioFlag) { await enviar(sock, remoteJid, '🛡️ No puedes silenciar a un admin del grupo.'); break; }
@@ -977,7 +1045,7 @@ async function manejarMensaje(sock, msg) {
     case 'unmute': {
       if (await soloAdmin()) break;
       const target = objetivoDe(msg, texto);
-      if (!target) { await enviar(sock, remoteJid, `⚠️ Menciona a un usuario: ${PREFIX}unmute @usuario`); break; }
+      if (!target) { await enviar(sock, remoteJid, `⚠️ Menciona a un usuario o responde a su mensaje: ${PREFIX}unmute @usuario`); break; }
       db.desmutear(remoteJid, target);
       await enviar(sock, remoteJid, `🔊 @${U.jidNumber(target)} ya no está silenciado.`, { mentions: [target] });
       break;
@@ -987,7 +1055,7 @@ async function manejarMensaje(sock, msg) {
     case 'kick': {
       if (await soloAdmin()) break;
       const target = objetivoDe(msg, texto);
-      if (!target) { await enviar(sock, remoteJid, `⚠️ Menciona a un usuario: ${PREFIX}kick @usuario`); break; }
+      if (!target) { await enviar(sock, remoteJid, `⚠️ Menciona a un usuario o responde a su mensaje: ${PREFIX}kick @usuario`); break; }
       if (U.sameUser(target, sender) && !esDuenioFlag) { await enviar(sock, remoteJid, '⚠️ No puedes expulsarte a ti mismo.'); break; }
       if (esDuenio(target, sock)) { await enviar(sock, remoteJid, '👑 No puedo expulsar al dueño del bot.'); break; }
       if (esAdminDelGrupo(participantes, target) && !esDuenioFlag) { await enviar(sock, remoteJid, '🛡️ No puedes expulsar a un admin del grupo.'); break; }
