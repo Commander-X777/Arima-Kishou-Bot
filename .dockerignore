@@ -1,0 +1,10 @@
+node_modules
+session
+data
+.git
+*.log
+bot.log
+.env
+.DS_Store
+.vscode
+.idea

@@ -1,0 +1,27 @@
+# ============================================================
+#  Arima Kishou — Docker Compose (servidor 24/7)
+#  By Joji Fan x Friends
+#
+#  Uso:
+#    docker compose up -d --build
+#    docker compose logs -f
+#    docker compose down        # detener (la sesión se conserva)
+# ============================================================
+
+services:
+  arima-kishou:
+    build: .
+    image: arima-kishou:latest
+    container_name: arima-kishou
+    restart: unless-stopped
+    environment:
+      # Número de WhatsApp del bot SOLO la primera vez (código de 8 dígitos).
+      # Déjalo vacío después de vincular; no borres ./session ni ./data.
+      - BOT_NUMBER=
+      - NODE_ENV=production
+      - TZ=America/Mexico_City
+    volumes:
+      # Persistencia: sin esto, cada reinicio pediría volver a vincular.
+      - ./session:/app/session
+      - ./data:/app/data
+    # Sin puertos: el bot no expone servidor web, solo se conecta a WhatsApp.
