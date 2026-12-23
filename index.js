@@ -1492,11 +1492,13 @@ async function manejarMensaje(sock, msg) {
       try {
         const cancion = await descargarCancion(consulta);
         const durTxt = cancion.duracionSeg ? ` ⏱️ ${Math.floor(cancion.duracionSeg / 60)}:${String(cancion.duracionSeg % 60).padStart(2, '0')}` : '';
+        // Audio NORMAL (sin ptt): en WhatsApp sale como archivo de audio
+        // reenviable y guardable, no como nota de voz. Con titulo/nombre.
         await sock.sendMessage(remoteJid, {
           audio: cancion.audio,
           mimetype: 'audio/ogg; codecs=opus',
-          ptt: true,
-          fileName: `${cancion.titulo}.opus`,
+          fileName: `${cancion.titulo || 'cancion'}.ogg`,
+          caption: `🎵 ${cancion.titulo || ''}${cancion.autor ? ` — ${cancion.autor}` : ''}`,
         });
         await enviar(
           sock, remoteJid,
