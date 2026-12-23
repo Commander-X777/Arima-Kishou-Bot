@@ -428,11 +428,20 @@ async function connectToWhatsApp() {
   });
 
   sock.ev.on('messages.upsert', async ({ messages, type }) => {
-    // 'notify' = mensajes nuevos en vivo. 'append' = historial/recientes:
-    // tus propios mensajes a veces solo llegan como append, por eso se aceptan.
+    // 'notify' = mensajes nuevos en vivo (los unicos que se moderan).
+    // 'append' = historial reciente: SOLO se acepta si es un comando tuyo
+    // (fromMe) reciente, para que puedas probar el bot con tu numero.
+    // NUNCA se borra ni se silencia a nadie por mensajes del historial.
     if (type !== 'notify' && type !== 'append') return;
     for (const msg of messages) {
       try {
+        if (type === 'append') {
+          if (!msg.key.fromMe) continue;
+          const txtA = extraerTextoMensaje(msg);
+          if (!detectarPrefijo(String(txtA).trim())) continue;
+          const tsA = (msg.messageTimestamp || 0) * 1000;
+          if (tsA && Date.now() - tsA > 120000) continue;
+        }
         await manejarMensaje(sock, msg);
       } catch (e) {
         console.error('⚠️  Error procesando un mensaje:', e.message);
@@ -659,6 +668,9 @@ async function manejarMensaje(sock, msg) {
   const texto = textoCrudo.trim();
   const prefijoUsado = detectarPrefijo(texto);
   const esComando = !!prefijoUsado;
+  // Mensaje del historial (no en vivo): no se borra, no cuenta para spam/mute.
+  const tsMsg = (msg.messageTimestamp || 0) * 1000;
+  const esHistorial = tsMsg > 0 && (Date.now() - tsMsg > 120000);
   const user = db.getUser(sender, config.startingCredits);
 
   // ---- Contexto del grupo (si aplica) ----
@@ -689,14 +701,14 @@ async function manejarMensaje(sock, msg) {
     const muteExpira = db.muteInfo(remoteJid, sender);
     const estaMuteado = muteExpira !== null && muteExpira !== undefined;
     if (estaMuteado && !esDuenio(sender, sock, senderAlt)) {
-      await borrarMensaje(sock, msg);
+      if (!esHistorial) await borrarMensaje(sock, msg);
       // Si el mute era temporal y ya expiró, muteInfo ya lo limpió.
       return;
     }
 
     // Anti-spam (solo si el anti-spam global está activo y no es admin/dueño)
     const esAdmin = esAdminDelGrupo(participantes, sender, senderAlt);
-    if (config.antiSpamEnabled && !esAdmin && !esDuenio(sender, sock, senderAlt) && !db.hasItem(sender, 'antimute')) {
+    if (!esHistorial && config.antiSpamEnabled && !esAdmin && !esDuenio(sender, sock, senderAlt) && !db.hasItem(sender, 'antimute')) {
       if (detectarSpam(remoteJid, sender, texto)) {
         const minutos = config.spamMuteMinutes || 5;
         db.mutear(remoteJid, sender, minutos);
@@ -711,7 +723,7 @@ async function manejarMensaje(sock, msg) {
     }
 
     // Anti-links (configurable por grupo, solo admins lo activan)
-    if (grupo.antilink && texto && U.tieneLink(texto) && !esAdmin && !esDuenio(sender, sock, senderAlt)) {
+    if (!esHistorial && grupo.antilink && texto && U.tieneLink(texto) && !esAdmin && !esDuenio(sender, sock, senderAlt)) {
       await borrarMensaje(sock, msg);
       await enviar(
         sock, remoteJid,
