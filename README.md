@@ -1,3 +1,5 @@
+![Arima Kishou - Bot de WhatsApp gratis](assets/banner-github.jpg)
+
 # 🤖 Arima Kishou — Bot de WhatsApp gratuito
 
 > **Soy Arima Kishou, el mejor bot de gestión del mundo y gratis**
