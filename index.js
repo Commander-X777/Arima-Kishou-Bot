@@ -570,17 +570,38 @@ function cooldownRestante(ultimo, segundos) {
   return resta > 0 ? resta : 0;
 }
 
+
+// Extrae el texto de un mensaje, desenvolviendo mensajes efimeros/view-once
+// (si el chat tiene mensajes temporales activados, el texto viene envuelto).
+function extraerTextoMensaje(msg) {
+  let m = msg && msg.message ? msg.message : {};
+  for (let i = 0; i < 5; i++) {
+    const inner =
+      m.ephemeralMessage?.message ||
+      m.viewOnceMessage?.message ||
+      m.viewOnceMessageV2?.message ||
+      m.viewOnceMessageV2Extension?.message ||
+      m.documentWithCaptionMessage?.message ||
+      null;
+    if (!inner) break;
+    m = inner;
+  }
+  return (
+    m.conversation ||
+    m.extendedTextMessage?.text ||
+    m.imageMessage?.caption ||
+    m.videoMessage?.caption ||
+    m.documentMessage?.caption ||
+    ''
+  );
+}
+
 // ---------------- Manejador principal de mensajes ----------------
 async function manejarMensaje(sock, msg) {
   if (!msg.message) return;
   // Depuracion: muestra tus mensajes propios para confirmar que llegan y se reconocen
   if (msg.key.fromMe) {
-    const txtDbg =
-      msg.message.conversation ||
-      msg.message.extendedTextMessage?.text ||
-      msg.message.imageMessage?.caption ||
-      msg.message.videoMessage?.caption ||
-      '';
+    const txtDbg = extraerTextoMensaje(msg);
     console.log(
       '📩 Mensaje propio → de:', msg.key.remoteJid,
       '| participante:', msg.key.participant || '-',
@@ -610,21 +631,11 @@ async function manejarMensaje(sock, msg) {
   // propio bot envia nunca traen prefijo, asi que no hay bucle.
   const soyDuenio = esDuenio(sender, sock, senderAlt);
   if (msg.key.fromMe && !soyDuenio) {
-    const textoPrevio =
-      msg.message.conversation ||
-      msg.message.extendedTextMessage?.text ||
-      msg.message.imageMessage?.caption ||
-      msg.message.videoMessage?.caption ||
-      '';
+    const textoPrevio = extraerTextoMensaje(msg);
     if (!detectarPrefijo(String(textoPrevio).trim())) return;
   }
 
-  const textoCrudo =
-    msg.message.conversation ||
-    msg.message.extendedTextMessage?.text ||
-    msg.message.imageMessage?.caption ||
-    msg.message.videoMessage?.caption ||
-    '';
+  const textoCrudo = extraerTextoMensaje(msg);
   const texto = textoCrudo.trim();
   const prefijoUsado = detectarPrefijo(texto);
   const esComando = !!prefijoUsado;
