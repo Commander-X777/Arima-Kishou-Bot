@@ -123,6 +123,22 @@ async function borrarMensaje(sock, msg) {
   }
 }
 
+
+// ¿El participante/usuario es el propio bot? (Baileys v7 usa LID o teléfono según el grupo)
+function esElBot(sock, p) {
+  const me = sock.user || {};
+  const idsBot = [me.id, me.lid, me.phoneNumber].filter(Boolean).map((x) => U.normJid(x));
+  const idsP = [p && p.id, p && p.lid, p && p.phoneNumber].filter(Boolean).map((x) => U.normJid(x));
+  if (!idsBot.length || !idsP.length) return false;
+  return idsP.some((x) => idsBot.includes(x));
+}
+
+function esAdminDelGrupo2(participantes, sock) {
+  return (participantes || []).some(
+    (x) => esElBot(sock, x) && (x.admin === 'admin' || x.admin === 'superadmin' || x.isAdmin || x.isSuperAdmin)
+  );
+}
+
 // ---------------- Permisos ----------------
 function esDuenio(jid) {
   if (!config.ownerNumber) return false;
@@ -412,17 +428,18 @@ async function connectToWhatsApp() {
       const g = db.getGroup(groupJid);
       const meta = await obtenerMetaGrupo(sock, groupJid).catch(() => null);
       for (const p of participants) {
-        const userJid = U.normJid(p.id);
+        const userJid = U.normJid(p.id || p.lid || p.phoneNumber || '');
         const botJidRaw = sock.user?.id ? U.normJid(sock.user.id) : '';
         const botJid = botJidRaw.includes('@') ? botJidRaw : botJidRaw + '@s.whatsapp.net';
-        if (action === 'add' && botJid && botJidRaw && U.sameUser(userJid, botJid)) {
+        // El bot entra al grupo (o lo hacen admin): manda el VÍDEO de presentación
+        if ((action === 'add' || action === 'promote') && esElBot(sock, p)) {
           try {
             const meta2 = await obtenerMetaGrupo(sock, groupJid, true).catch(() => null);
-            const soyAdmin = meta2 ? esAdminDelGrupo(meta2.participants || [], botJid) : true;
-            if (soyAdmin || !meta2) {
+            const soyAdmin = meta2 ? esAdminDelGrupo2(meta2.participants || [], sock) : true;
+            if (soyAdmin || !meta2 || action === 'promote') {
               await enviarPresentacionBot(sock, groupJid);
             } else {
-              await enviar(sock, groupJid, `${config.presentationText || 'Soy Arima Kishou, el mejor bot de gestión del mundo y gratis'}\n\n${config.creatorCredit || 'By Joji Fan x Friends'}\n\n⚠️ Hazme admin para poder gestionar el grupo.`);
+              await enviar(sock, groupJid, `${config.presentationText || 'Soy Arima Kishou, el mejor bot de gestión del mundo y gratis'}\n\n${config.creatorCredit || 'By Joji Fan x Friends'}\n\n⚠️ Hazme admin y te mando mi vídeo de presentación.`);
             }
           } catch (e) {
             console.error('⚠️ Error en la presentación del bot:', e.message);
@@ -707,6 +724,15 @@ async function manejarMensaje(sock, msg) {
   }
 
   switch (comando) {
+    // ---------- .video (presentación con vídeo) ----------
+    case 'video':
+    case 'presentacion':
+    case 'presentación':
+    case 'bienvenida-video': {
+      await enviarPresentacionBot(sock, remoteJid);
+      break;
+    }
+
     // ---------- .menu ----------
     case 'menu':
     case 'ayuda':
