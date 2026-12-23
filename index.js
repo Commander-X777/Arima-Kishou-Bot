@@ -512,12 +512,31 @@ function packIdDe(nombre) {
   return String(nombre || 'mi-pack').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'mi-pack';
 }
 
+
+function textoMenuCorto() {
+  return [
+    `*✨ ${config.botName} ✨*`,
+    `_${config.presentationText || config.botTheme}_`,
+    '',
+    `👑 Dueño: *${config.ownerName}*`,
+    `Prefijos: *${PREFIXES.join(' ')}*`,
+    '',
+    '🎌 Anime · ⬇️ Descargas · 💰 Economía · 🎴 Gacha',
+    '👥 Grupo · 🤖 IA · 👤 Perfil · 🔎 Búsqueda',
+    '🔌 Sockets · 🏷️ Stickers · 🛠️ Utilidades',
+    '',
+    `📋 Abajo te mando la lista COMPLETA de comandos 👇`,
+    '',
+    `_${config.creatorCredit || 'By Joji Fan x Friends'}_`,
+  ].join('\n');
+}
+
 function textoAllMenu() {
   const P = PREFIX;
   return [
     `*✨ ${config.botName} — MENÚ COMPLETO ✨*`,
     `_${config.presentationText || config.botTheme}_`,
-    `Prefijos: *${PREFIXES.join(' ')}* · ${P}menu y ${P}allmenu muestran este menú completo`,
+    `Prefijos: *${PREFIXES.join(' ')}* · ${P}menu y ${P}allmenu muestran todos los comandos`,
     '',
     '*🎌 ANIME*',
     `${P}hug ${P}kiss ${P}pat ${P}slap ${P}punch ${P}bite ${P}dance ${P}cry ${P}laugh ${P}angry ${P}sad ${P}happy ${P}blush ${P}wave ${P}wink ${P}kill ${P}bully ${P}cuddle ${P}snuggle ${P}love ${P}shy ${P}sleep ${P}eat ${P}run ${P}scared ${P}bored ${P}clap ${P}coffee ${P}sing ${P}tickle ${P}scream ${P}push ${P}jump ${P}stare ${P}comfort ${P}blowkiss ${P}kisscheek ${P}highfive ${P}handhold ${P}bonk ${P}lick`,
@@ -789,12 +808,17 @@ async function manejarMensaje(sock, msg) {
       break;
     }
 
-    // ---------- .menu (menu completo con todas las categorias) ----------
+    // ---------- .menu (foto corta + lista completa en texto) ----------
     case 'menu':
     case 'ayuda':
     case 'help':
-    case 'allmenu': {
-      await enviarConImagen(sock, remoteJid, config.menuImage, textoAllMenu());
+    case 'allmenu':
+    case 'menucompleto':
+    case 'comandos': {
+      // El pie de foto de WhatsApp corta ~1024 caracteres: se manda un resumen
+      // corto con la imagen y la lista completa en un mensaje de texto aparte.
+      await enviarConImagen(sock, remoteJid, config.menuImage, textoMenuCorto());
+      await enviar(sock, remoteJid, textoAllMenu());
       break;
     }
 
