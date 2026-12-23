@@ -34,6 +34,21 @@ const Gacha = require('./lib/gacha');
 const { responderIA } = require('./lib/ia');
 const U = require('./lib/utils');
 
+// ============================================================
+//  CREADOR FIJO DEL BOT — NO SE PUEDE QUITAR NI CAMBIAR
+//  Aunque alguien edite config.js o use comandos como
+//  .setbotname, el crédito siempre será Joji Fan x Friends.
+// ============================================================
+const CREADOR_FIJO = 'Joji Fan x Friends';
+const CREDITO_FIJO = 'By Joji Fan x Friends';
+const BOT_FIJO = 'Arima Kishou';
+const PRESENTACION_FIJA = 'Soy Arima Kishou, el mejor bot de gestión del mundo y gratis';
+// Se fuerza el creador sin importar lo que diga config.js
+config.ownerName = CREADOR_FIJO;
+config.creatorCredit = CREDITO_FIJO;
+config.botName = BOT_FIJO;
+config.presentationText = PRESENTACION_FIJA;
+
 // Multiprefijos: el bot responde a cualquiera de estos (config.prefixes)
 const PREFIXES = (Array.isArray(config.prefixes) && config.prefixes.length
   ? config.prefixes
@@ -2338,7 +2353,7 @@ async function manejarMensaje(sock, msg) {
       if (!nuevoNombreBot) { await enviar(sock, remoteJid, `📛 Escribe el nuevo nombre: ${PREFIX}setbotname [nombre]`); break; }
       try {
         await sock.updateProfileName(nuevoNombreBot);
-        await enviar(sock, remoteJid, `✅ Nombre del bot cambiado a *${nuevoNombreBot}* en WhatsApp. (El nombre interno sigue en config.js)`);
+        await enviar(sock, remoteJid, `✅ Nombre de perfil cambiado a *${nuevoNombreBot}* en WhatsApp.\nEl creador sigue siendo *${CREADOR_FIJO}* y el bot *${BOT_FIJO}*.\n_${CREDITO_FIJO}_`);
       } catch (e) { await enviar(sock, remoteJid, `❌ No pude cambiar el nombre: ${e.message}`); }
       break;
     }
@@ -2413,15 +2428,15 @@ async function manejarMensaje(sock, msg) {
     }
     case 'setmeta': {
       const metaTxt = argsTexto.trim();
-      if (!metaTxt) { await enviar(sock, remoteJid, `🏷️ Uso: ${PREFIX}setmeta NombrePack | Autor\nEjemplo: ${PREFIX}setmeta Arima Kishou | Joji Fan x Friends`); break; }
+      if (!metaTxt) { await enviar(sock, remoteJid, `🏷️ Uso: ${PREFIX}setmeta NombrePack\nEjemplo: ${PREFIX}setmeta Arima Kishou\n\nEl autor siempre es *${CREADOR_FIJO}* y no se puede cambiar.`); break; }
       const partesMeta = metaTxt.split('|').map((x) => x.trim());
-      await enviar(sock, remoteJid, `🏷️ Metadatos del sticker:\n📦 Pack: *${partesMeta[0] || 'Arima Kishou'}*\n✍️ Autor: *${partesMeta[1] || 'Joji Fan x Friends'}*\n\nNota: los stickers nuevos del bot ya salen firmados con ${config.botName} / ${config.ownerName}.`);
+      await enviar(sock, remoteJid, `🏷️ Metadatos del sticker:\n📦 Pack: *${BOT_FIJO}*\n✍️ Autor: *${CREADOR_FIJO}*\n\nLos stickers nuevos del bot siempre salen firmados con *${BOT_FIJO}* / *${CREADOR_FIJO}*.\n_${CREDITO_FIJO}_`);
       break;
     }
     case 'newpack': case 'stickerpack': case 'spack': {
       const nombrePack = argsTexto.trim() || 'Mi Pack';
       const idPack = packIdDe(nombrePack) + '-' + sender.replace(/[^0-9]/g, '').slice(-6);
-      if (!db.data.packs[idPack]) db.data.packs[idPack] = { nombre: nombrePack, autor: config.ownerName, stickers: [] };
+      if (!db.data.packs[idPack]) db.data.packs[idPack] = { nombre: nombrePack, autor: CREADOR_FIJO, stickers: [] };
       db.saveNow();
       await enviar(sock, remoteJid, `📦 Pack *${nombrePack}* creado.\nAgrega stickers con: ${PREFIX}addsticker ${idPack} (respondiendo a una imagen)`);
       break;

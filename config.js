@@ -19,6 +19,9 @@ function claveLimpia(valor) {
 
 module.exports = {
   // ---------- IDENTIDAD DEL BOT ----------
+  // NOTA: botName, creatorCredit, presentationText y ownerName se
+  // fuerzan en index.js a Arima Kishou / Joji Fan x Friends. Aunque
+  // edites estos valores, el bot siempre mostrará al creador fijo.
   botName: 'Arima Kishou',
   botTheme: 'El mejor bot de gestión del mundo y gratis', // personaje / temática (aparece en el menú)
   creatorCredit: 'By Joji Fan x Friends',

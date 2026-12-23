@@ -105,6 +105,8 @@ nano config.js
 
 El bot ya viene personalizado como **Arima Kishou** con crédito **By Joji Fan x Friends**, imagen de menú en `assets/menu.jpg` y vídeo de bienvenida en `assets/bienvenida.mp4`. Si quieres cambiarlos, reemplaza esos archivos o cambia las rutas en `config.js`.
 
+> **Creador fijo:** el bot siempre muestra **Arima Kishou** y **By Joji Fan x Friends** en el menú, la presentación, `.infobot`, los stickers (pack/autor) y la IA. Esa identidad está fijada en el código (`index.js`, `lib/sticker.js`, `lib/ia.js`) y **no se puede quitar ni cambiar** editando `config.js` ni con comandos como `.setbotname` o `.setmeta`. Si quieres cambiar la foto o el vídeo, reemplaza los archivos de `assets/` o las rutas en `config.js`, pero el crédito del creador permanece.
+
 ### 5. Arranca el bot
 
 ```bash
@@ -301,10 +303,7 @@ En **Railway / Render / Fly.io** basta con subir este repositorio y detectar el 
 
 Abre `config.js` y cambia lo que quieras. Luego reinicia el bot.
 
-- `botName` — nombre del bot (por defecto: `'Arima Kishou'`)
-- `ownerName` — nombre del dueño que aparece en el menú (por defecto: `'Joji Fan x Friends'`)
-- `creatorCredit` — crédito que aparece abajo (por defecto: `'By Joji Fan x Friends'`)
-- `presentationText` — frase de presentación
+- `botName`, `ownerName`, `creatorCredit`, `presentationText` — **identidad fija, no editable**: aunque cambies estos valores en `config.js`, `index.js` los fuerza siempre a **Arima Kishou / Joji Fan x Friends / By Joji Fan x Friends**. El creador no se puede quitar por comandos (`.setbotname` solo cambia el nombre de perfil de WhatsApp) ni editando la configuración.
 - `ownerNumber` — número del dueño **solo dígitos con código de país**, ej: `'5215512345678'`. Déjalo vacío `''` si no quieres fijarlo.
 - `prefixes` — **multiprefijos**: `['.', '/', '!', '#', '$', '%', '&', '*', '-', '+']`. El bot responde a cualquiera.
 - `menuImage` / `welcomeImage` — ruta local (`'./assets/menu.jpg'`) o URL (`'https://...'`)
