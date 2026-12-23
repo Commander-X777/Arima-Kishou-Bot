@@ -72,7 +72,7 @@ const mem = {
   stickerPendiente: {}, // groupJid:sender -> { buffer, expira }
   gruposCache: {},   // groupJid -> { meta, ts } (evita pedir los datos a WhatsApp en cada mensaje)
   imagenesCache: {}, // ruta/url -> Buffer (el menú se envía al instante)
-  mediaReciente: {}, // "remoteJid|id" -> { media, tipo, expira } (rescate view-once)
+  mediaReciente: {}, // "remoteJid|id" y "|id" -> { media, tipo, expira } (rescate view-once)
 };
 const GRUPO_CACHE_MS = 5 * 60 * 1000; // 5 minutos
 const MEDIA_RESCATE_MS = 30 * 60 * 1000; // 30 min para rescatar una cita view-once
@@ -130,7 +130,8 @@ function mensajeCit(citado) {
 // cada mensaje entrante (solo los datos, sin descargar nada) y al hacer
 // sticker de una cita sin datos se rescatan de aqui por id del mensaje.
 function claveMediaReciente(remoteJid, id) {
-  return remoteJid && id ? remoteJid + '|' + id : '';
+  // remoteJid puede venir vacio: esa es la clave secundaria solo por id.
+  return id ? (remoteJid || '') + '|' + id : '';
 }
 
 function guardarMediaReciente(msg) {
@@ -146,24 +147,36 @@ function guardarMediaReciente(msg) {
     else return;
     // Solo se guarda si trae datos reales de descarga.
     if (!media.mediaKey && !media.url && !media.directPath) return;
-    const claves = Object.keys(mem.mediaReciente);
-    if (claves.length >= MEDIA_RESCATE_MAX) delete mem.mediaReciente[claves[0]];
-    mem.mediaReciente[claveMediaReciente(key.remoteJid, key.id)] = {
-      media, tipo, expira: Date.now() + MEDIA_RESCATE_MS,
-    };
+    const registro = { media, tipo, expira: Date.now() + MEDIA_RESCATE_MS };
+    // Clave principal con el chat, y clave secundaria solo por id del
+    // mensaje: asi el rescate tambien funciona si el JID del chat llega
+    // en otro formato (LID vs numero) al momento de la cita.
+    const clavesNuevas = [
+      claveMediaReciente(key.remoteJid, key.id),
+      claveMediaReciente('', key.id),
+    ].filter(Boolean);
+    for (const clave of clavesNuevas) {
+      const claves = Object.keys(mem.mediaReciente);
+      if (claves.length >= MEDIA_RESCATE_MAX) delete mem.mediaReciente[claves[0]];
+      mem.mediaReciente[clave] = registro;
+    }
   } catch (_) {}
 }
 
 function rescatarMediaReciente(remoteJid, stanzaId) {
-  const clave = claveMediaReciente(remoteJid, stanzaId);
-  if (!clave) return null;
-  const guardada = mem.mediaReciente[clave];
-  if (!guardada) return null;
-  if (guardada.expira && guardada.expira < Date.now()) {
-    delete mem.mediaReciente[clave];
-    return null;
+  if (!stanzaId) return null;
+  // Primero la clave completa (chat|id); si no esta, la secundaria (|id).
+  const candidatos = [claveMediaReciente(remoteJid, stanzaId), claveMediaReciente('', stanzaId)].filter(Boolean);
+  for (const clave of candidatos) {
+    const guardada = mem.mediaReciente[clave];
+    if (!guardada) continue;
+    if (guardada.expira && guardada.expira < Date.now()) {
+      delete mem.mediaReciente[clave];
+      continue;
+    }
+    return guardada;
   }
-  return guardada;
+  return null;
 }
 
 function mediaTieneDatos(media) {
@@ -254,6 +267,7 @@ function construirMensajeMedia(media, tipo, msgOriginal, encontrado) {
 
 async function descargarMediaMensaje(media, tipo, sock, msgOriginal, encontrado) {
   let ultimoError = null;
+  let mediaActual = media;
   // Intento 1: descarga normal con el enlace que trae el mensaje.
   // Intento 2: renovacion real con sock.updateMediaMessage (le pide al
   // aparato original que vuelva a subir la media y devuelve directPath
@@ -264,13 +278,22 @@ async function descargarMediaMensaje(media, tipo, sock, msgOriginal, encontrado)
     try {
       if (sock && typeof sock.downloadMediaMessage === 'function' && msgOriginal) {
         let mensajeCompleto = construirMensajeMedia(media, tipo, msgOriginal, encontrado);
-        let mediaActual = media;
         if (intento === 2) {
           if (typeof sock.updateMediaMessage !== 'function') {
             throw new Error('Este Baileys no trae updateMediaMessage para renovar el enlace');
           }
           console.log('🔄 Renovando media con updateMediaMessage para el mensaje', mensajeCompleto.key?.id || '(sin id)');
-          mensajeCompleto = await sock.updateMediaMessage(mensajeCompleto);
+          // updateMediaMessage espera la respuesta del aparato original;
+          // si no responde, puede quedarse colgado. Se limita a 20 s y,
+          // si falla, se sigue con la media original.
+          try {
+            mensajeCompleto = await Promise.race([
+              sock.updateMediaMessage(mensajeCompleto),
+              new Promise((_, reject) => setTimeout(() => reject(new Error('La renovación de la media tardó demasiado (20 s)')), 20000)),
+            ]);
+          } catch (eRenov) {
+            console.error('⚠️  No se pudo renovar la media, sigo con el enlace original:', eRenov.message);
+          }
           const claveTipo2 = tipo === 'video' ? 'videoMessage' : tipo === 'sticker' ? 'stickerMessage' : 'imageMessage';
           mediaActual = mensajeCompleto?.message?.[claveTipo2] || media;
         }
@@ -280,7 +303,10 @@ async function descargarMediaMensaje(media, tipo, sock, msgOriginal, encontrado)
             // vuelva a subir la media y devuelve un directPath fresco
             // que si corresponde a esta mediaKey.
             console.log('🔄 Enlace caducado: renovando con updateMediaMessage para el mensaje', msg?.key?.id || '(sin id)');
-            return sock.updateMediaMessage(msg);
+            return Promise.race([
+              sock.updateMediaMessage(msg),
+              new Promise((_, reject) => setTimeout(() => reject(new Error('La renovación de la media tardó demasiado (20 s)')), 20000)),
+            ]);
           },
           logger: pino({ level: 'silent' }),
         };
@@ -288,7 +314,7 @@ async function descargarMediaMensaje(media, tipo, sock, msgOriginal, encontrado)
         if (buf && buf.length) return buf;
         throw new Error('La descarga desde WhatsApp llegó vacía');
       }
-      const stream = await downloadContentFromMessage(mediaActual || media, tipo);
+      const stream = await downloadContentFromMessage(media, tipo);
       const chunks = [];
       for await (const chunk of stream) chunks.push(chunk);
       const buf = Buffer.concat(chunks);
@@ -743,9 +769,10 @@ async function connectToWhatsApp() {
     if (type !== 'notify' && type !== 'append') return;
     for (const msg of messages) {
       try {
-        // Guardar datos de media de mensajes en vivo (rescate view-once).
-        // Solo guarda referencias (url/directPath/mediaKey), no descarga.
-        if (type === 'notify') guardarMediaReciente(msg);
+        // Guardar datos de media (rescate view-once). Solo guarda
+        // referencias (url/directPath/mediaKey), no descarga nada.
+        // Tambien en 'append' (historial) para poblar la cache al encender.
+        guardarMediaReciente(msg);
         if (type === 'append') {
           if (!msg.key.fromMe) continue;
           const txtA = extraerTextoMensaje(msg);
