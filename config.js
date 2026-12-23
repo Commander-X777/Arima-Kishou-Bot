@@ -78,15 +78,20 @@ module.exports = {
   pollinationsHeight: 512,
 
   // ---------- CHAT CON IA (.ia) ----------
-  // El bot prueba solo, en orden: OpenAI (si hay clave) -> LLM7 gratis
-  // -> Pollinations gratis. No necesitas ninguna clave para que funcione,
-  // pero con tu propia clave gratuita la IA responde mucho más rápido
-  // y sin el límite de 1 respuesta cada ~45 segundos.
+  // OJO, con honestidad: ninguna IA es gratis ilimitada. Todos los
+  // planes gratis tienen límites por minuto/día. El bot prueba solo,
+  // en orden: Groq (si hay clave) -> OpenAI (si hay clave) -> LLM7
+  // -> Pollinations. Sin ninguna clave también responde, pero más
+  // lento y con más límites.
   // IMPORTANTE: la clave solo va en tu Termux (.env). NUNCA la pegues
   // en chats ni la subas a GitHub.
-  // - LLM7 gratis: https://dash.llm7.io/#/api-keys  ->  .env: LLM7_API_KEY=tu-token
+  // - Groq GRATIS sin tarjeta (~1000 respuestas/día):
+  //     https://console.groq.com/keys  ->  .env: GROQ_API_KEY=tu-clave
+  // - LLM7 (token gratis, ~40 req/min): https://dash.llm7.io/#/api-keys
+  //     ->  .env: LLM7_API_KEY=tu-token
   // - Pollinations gratis: https://enter.pollinations.ai/keys
   //     ->  .env: POLLINATIONS_API_KEY=tu-token
+  groqApiKey: process.env.GROQ_API_KEY || '',
   llm7ApiKey: process.env.LLM7_API_KEY || '',
   pollinationsApiKey: process.env.POLLINATIONS_API_KEY || '',
   openAiChatModel: 'gpt-4o-mini',

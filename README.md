@@ -358,26 +358,39 @@ Si quieres usar **OpenAI** (de pago):
 
 ## 🤖 Chat con IA (`.ia`) — token gratis recomendado
 
-El comando `.ia` ya funciona sin clave: el bot prueba solo **LLM7 → Pollinations** (respaldo automático). Sin clave propia, Pollinations anónimo permite **1 respuesta cada ~45 segundos**, así que a veces verás el aviso `🤖 Pensando…` y tardará un poco.
+> ⚠️ **Honestidad primero:** ninguna IA es gratis ilimitada. Todos los planes gratuitos tienen límites por minuto/día y los proveedores pueden cambiarlos. Lo que sigue es lo que hay hoy (verificado):
+>
+> | Proveedor | Gratis real | Límite gratis | Necesita |
+> |---|---|---|---|
+> | **Groq** | ✅ Sí, sin tarjeta | ~30 req/min · ~1000 req/día por modelo | Tu clave gratuita |
+> | **LLM7** | ✅ Sí, con token | ~40 req/min con token (~10/min anónimo) | Token gratuito |
+> | **Pollinations** | ✅ Sí, anónimo | 1 respuesta cada ~45 s por red | Nada (o tu clave para quitar el límite) |
+> | OpenAI | ❌ De pago | — | Clave de pago |
 
-Para que responda al instante, genera **tu propio token gratis** (tú lo creas, tú lo guardas — **nunca lo pegues en chats ni lo subas a GitHub**):
+El comando `.ia` funciona sin clave (el bot prueba solo **Groq → OpenAI → LLM7 → Pollinations**, según tengas clave), pero sin clave propia responde más lento y se topa con los límites. Para uso normal en grupo, la opción recomendada es **Groq gratis**.
 
-**Opción A — LLM7 (gratis):**
-1. Entra a https://dash.llm7.io/#/api-keys y crea tu cuenta con tu correo.
-2. Genera un token y cópialo.
-3. En Termux pégalo **solo en tu bot**:
+Genera **tu propia clave gratis** (tú la creas, tú la guardas — **nunca la pegues en chats ni la subas a GitHub**):
+
+**Opción A — Groq (gratis, sin tarjeta) ⭐ recomendada:**
+1. Entra a https://console.groq.com/keys y crea tu cuenta con tu correo (no pide tarjeta).
+2. Genera una clave y cópiala.
+3. En Termux pégala **solo en tu bot**:
    ```bash
    cd ~/Arima-Kishou-Bot
    cp .env.example .env
-   nano .env   # pega tu token en LLM7_API_KEY=
+   nano .env   # pega tu clave en GROQ_API_KEY=
    ```
 4. Reinicia el bot (`Ctrl+C` y `npm start`).
 
-**Opción B — Pollinations (gratis):**
+**Opción B — LLM7 (token gratis):**
+1. Entra a https://dash.llm7.io/#/api-keys , crea tu cuenta y genera un token.
+2. Pégalo en tu `.env` → `LLM7_API_KEY=tu-token` y reinicia.
+
+**Opción C — Pollinations (gratis):**
 1. Entra a https://enter.pollinations.ai/keys y genera un token.
 2. Pégalo en tu `.env` → `POLLINATIONS_API_KEY=tu-token` y reinicia.
 
-> ⚠️ Si alguien te pide tu token por chat, no lo compartas: es como una contraseña. Solo va dentro de tu archivo `.env` en Termux.
+> ⚠️ Si alguien te pide tu clave por chat, no la compartas: es como una contraseña. Solo va dentro de tu archivo `.env` en Termux. Y si algún día un proveedor te empieza a cobrar, simplemente quita su clave del `.env` — el bot seguirá con los demás.
 
 ---
 
