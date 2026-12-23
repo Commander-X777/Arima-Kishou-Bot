@@ -72,8 +72,11 @@ const mem = {
   stickerPendiente: {}, // groupJid:sender -> { buffer, expira }
   gruposCache: {},   // groupJid -> { meta, ts } (evita pedir los datos a WhatsApp en cada mensaje)
   imagenesCache: {}, // ruta/url -> Buffer (el menú se envía al instante)
+  mediaReciente: {}, // "remoteJid|id" -> { media, tipo, expira } (rescate view-once)
 };
 const GRUPO_CACHE_MS = 5 * 60 * 1000; // 5 minutos
+const MEDIA_RESCATE_MS = 30 * 60 * 1000; // 30 min para rescatar una cita view-once
+const MEDIA_RESCATE_MAX = 300;
 
 async function obtenerMetaGrupo(sock, groupJid, forzar = false) {
   const ahora = Date.now();
@@ -119,6 +122,54 @@ function mensajeCit(citado) {
   return desenrollarMensaje(citado || {});
 }
 
+// ---------------- Rescate de media view-once ----------------
+// Al responder a una foto/video "ver una vez", WhatsApp a veces manda el
+// mensaje citado solo con una vista previa (thumbnail), sin url ni
+// mediaKey utilizables, y la descarga falla. Pero cuando esa foto LLEGO
+// al bot, si traia sus datos completos. Por eso se guarda la media de
+// cada mensaje entrante (solo los datos, sin descargar nada) y al hacer
+// sticker de una cita sin datos se rescatan de aqui por id del mensaje.
+function claveMediaReciente(remoteJid, id) {
+  return remoteJid && id ? remoteJid + '|' + id : '';
+}
+
+function guardarMediaReciente(msg) {
+  try {
+    const key = msg && msg.key ? msg.key : null;
+    if (!key || !key.remoteJid || !key.id) return;
+    const actual = desenrollarMensaje(msg.message);
+    let media = null;
+    let tipo = null;
+    if (actual.imageMessage) { media = actual.imageMessage; tipo = 'image'; }
+    else if (actual.videoMessage) { media = actual.videoMessage; tipo = 'video'; }
+    else if (actual.stickerMessage) { media = actual.stickerMessage; tipo = 'sticker'; }
+    else return;
+    // Solo se guarda si trae datos reales de descarga.
+    if (!media.mediaKey && !media.url && !media.directPath) return;
+    const claves = Object.keys(mem.mediaReciente);
+    if (claves.length >= MEDIA_RESCATE_MAX) delete mem.mediaReciente[claves[0]];
+    mem.mediaReciente[claveMediaReciente(key.remoteJid, key.id)] = {
+      media, tipo, expira: Date.now() + MEDIA_RESCATE_MS,
+    };
+  } catch (_) {}
+}
+
+function rescatarMediaReciente(remoteJid, stanzaId) {
+  const clave = claveMediaReciente(remoteJid, stanzaId);
+  if (!clave) return null;
+  const guardada = mem.mediaReciente[clave];
+  if (!guardada) return null;
+  if (guardada.expira && guardada.expira < Date.now()) {
+    delete mem.mediaReciente[clave];
+    return null;
+  }
+  return guardada;
+}
+
+function mediaTieneDatos(media) {
+  return !!(media && (media.mediaKey || media.url || media.directPath));
+}
+
 // Busca el media usable (imagen, video o sticker) en el mensaje actual
 // o en el respondido. Devuelve { media, tipo, esCitada, stanzaId,
 // participant } o null. stanzaId/participant identifican el mensaje
@@ -136,9 +187,24 @@ function buscarMediaMensaje(msg) {
     participant: ctx?.participant || ctx?.participantPn || '',
     remoteJidAlt: ctx?.remoteJidAlt || '',
   };
-  if (citado.imageMessage) return { media: citado.imageMessage, tipo: 'image', ...datosCita };
-  if (citado.videoMessage) return { media: citado.videoMessage, tipo: 'video', ...datosCita };
-  if (citado.stickerMessage) return { media: citado.stickerMessage, tipo: 'sticker', ...datosCita };
+  const mediaCitada =
+    citado.imageMessage ? { media: citado.imageMessage, tipo: 'image' } :
+    citado.videoMessage ? { media: citado.videoMessage, tipo: 'video' } :
+    citado.stickerMessage ? { media: citado.stickerMessage, tipo: 'sticker' } : null;
+  if (mediaCitada) {
+    if (mediaTieneDatos(mediaCitada.media)) {
+      return { ...mediaCitada, ...datosCita };
+    }
+    // Vista previa view-once sin datos descargables: rescatar la media
+    // completa guardada cuando el mensaje original llego al bot.
+    const rescatada = rescatarMediaReciente(msg?.key?.remoteJid, datosCita.stanzaId);
+    if (rescatada) {
+      console.log('🛟 Media view-once rescatada de la caché para el mensaje', datosCita.stanzaId);
+      return { media: rescatada.media, tipo: rescatada.tipo, ...datosCita, rescatada: true };
+    }
+    console.log('⚠️  La cita view-once llegó sin datos de descarga y no está en la caché (la foto llegó antes de encender el bot o ya expiró). stanzaId:', datosCita.stanzaId || '(sin id)');
+    return { ...mediaCitada, ...datosCita, sinDatos: true };
+  }
   // Respaldo: cualquier clave *Message con mimetype/url/mediaKey
   const origenes = [actual, citado];
   for (const org of origenes) {
@@ -149,6 +215,13 @@ function buscarMediaMensaje(msg) {
         return { media: v, tipo, esCitada: org === citado, ...(org === citado ? datosCita : { esCitada: false }) };
       }
     }
+  }
+  // Ultimo recurso view-once: la cita no trajo media usable, pero quizas
+  // la media completa quedo guardada cuando el mensaje llego al bot.
+  const rescatadaFinal = rescatarMediaReciente(msg?.key?.remoteJid, datosCita.stanzaId);
+  if (rescatadaFinal) {
+    console.log('🛟 Media rescatada de la caché (sin media en la cita) para el mensaje', datosCita.stanzaId);
+    return { media: rescatadaFinal.media, tipo: rescatadaFinal.tipo, ...datosCita, rescatada: true };
   }
   return null;
 }
@@ -670,6 +743,9 @@ async function connectToWhatsApp() {
     if (type !== 'notify' && type !== 'append') return;
     for (const msg of messages) {
       try {
+        // Guardar datos de media de mensajes en vivo (rescate view-once).
+        // Solo guarda referencias (url/directPath/mediaKey), no descarga.
+        if (type === 'notify') guardarMediaReciente(msg);
         if (type === 'append') {
           if (!msg.key.fromMe) continue;
           const txtA = extraerTextoMensaje(msg);
