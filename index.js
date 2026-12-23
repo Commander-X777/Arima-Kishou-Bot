@@ -145,11 +145,45 @@ function buscarMediaMensaje(msg) {
 }
 
 // Descarga el media (imagen/video/sticker) a Buffer.
-async function descargarMediaMensaje(media, tipo) {
-  const stream = await downloadContentFromMessage(media, tipo);
-  const chunks = [];
-  for await (const chunk of stream) chunks.push(chunk);
-  return Buffer.concat(chunks);
+// OJO: downloadContentFromMessage(media, tipo) usa el enlace temporal
+// (mmg.whatsapp.net) tal cual viene en el mensaje y NO lo renueva. Si ese
+// enlace ya caduco, WhatsApp responde 404/410 ("Failed to fetch stream")
+// y el sticker muere aunque ffmpeg este bien instalado.
+// sock.downloadMediaMessage si pide un enlace nuevo (reupload) ante
+// 404/410. Por eso aqui se reconstruye el mensaje completo y se descarga
+// con sock, con reintentos por si el enlace falla al primer intento.
+function construirMensajeMedia(media, tipo, msgOriginal) {
+  const claveTipo = tipo === 'video' ? 'videoMessage' : tipo === 'sticker' ? 'stickerMessage' : 'imageMessage';
+  const mensaje = { [claveTipo]: media };
+  const key = msgOriginal && msgOriginal.key ? { ...msgOriginal.key } : { remoteJid: '', id: '' };
+  // reuploadRequest necesita el id real del mensaje que trae el media.
+  if (msgOriginal && msgOriginal.key && msgOriginal.key.id) key.id = msgOriginal.key.id;
+  return { key, message: mensaje };
+}
+
+async function descargarMediaMensaje(media, tipo, sock, msgOriginal) {
+  let ultimoError = null;
+  for (let intento = 1; intento <= 3; intento++) {
+    try {
+      if (sock && typeof sock.downloadMediaMessage === 'function' && msgOriginal) {
+        const mensajeCompleto = construirMensajeMedia(media, tipo, msgOriginal);
+        const buf = await sock.downloadMediaMessage(mensajeCompleto, 'buffer', {});
+        if (buf && buf.length) return buf;
+        throw new Error('La descarga desde WhatsApp llegó vacía');
+      }
+      const stream = await downloadContentFromMessage(media, tipo);
+      const chunks = [];
+      for await (const chunk of stream) chunks.push(chunk);
+      const buf = Buffer.concat(chunks);
+      if (buf.length) return buf;
+      throw new Error('La descarga desde WhatsApp llegó vacía');
+    } catch (e) {
+      ultimoError = e;
+      console.error(`⚠️  Descarga de media intento ${intento}/3 falló:`, e.message);
+      if (intento < 3) await new Promise((r) => setTimeout(r, intento * 800));
+    }
+  }
+  throw ultimoError || new Error('No se pudo descargar la imagen/video desde WhatsApp');
 }
 
 // ---------------- Utilidades de envío ----------------
@@ -1449,7 +1483,7 @@ async function manejarMensaje(sock, msg) {
         const encontrado = buscarMediaMensaje(msg);
         let bufferMedia = null;
         if (encontrado) {
-          bufferMedia = await descargarMediaMensaje(encontrado.media, encontrado.tipo);
+          bufferMedia = await descargarMediaMensaje(encontrado.media, encontrado.tipo, sock, msg);
         }
 
         if (!bufferMedia || bufferMedia.length === 0) {
@@ -1475,7 +1509,12 @@ async function manejarMensaje(sock, msg) {
         }
       } catch (e) {
         console.error('⚠️ Error en .sticker:', e.message);
-        await enviar(sock, remoteJid, `❌ Error al crear el sticker: ${e.message}\n\nEn Termux instala las herramientas:\npkg install ffmpeg imagemagick -y`);
+        const esFalloDescarga = /Failed to fetch stream|descargar|download|404|410/i.test(e.message || '');
+        if (esFalloDescarga) {
+          await enviar(sock, remoteJid, '❌ No pude descargar la imagen/video desde los servidores de WhatsApp (el enlace temporal falló).\n\nInténtalo de nuevo respondiendo otra vez a la foto/video con *' + PREFIX + 'sticker*. Si sigue fallando, reenvía la foto al chat y responde a ese mensaje nuevo.');
+        } else {
+          await enviar(sock, remoteJid, `❌ Error al crear el sticker: ${e.message}\n\nEn Termux instala las herramientas:\npkg install ffmpeg imagemagick -y`);
+        }
       }
       break;
     }
@@ -2433,7 +2472,7 @@ async function manejarMensaje(sock, msg) {
       try {
         const encontradoS = buscarMediaMensaje(msg);
         let bufferS = null;
-        if (encontradoS) bufferS = await descargarMediaMensaje(encontradoS.media, encontradoS.tipo);
+        if (encontradoS) bufferS = await descargarMediaMensaje(encontradoS.media, encontradoS.tipo, sock, msg);
         if (!bufferS) { await enviar(sock, remoteJid, `🖼️ Responde a una imagen/video/sticker con ${PREFIX}s`); break; }
         const esVideoS = encontradoS && encontradoS.tipo === 'video';
         let audioS = null;
@@ -2478,7 +2517,7 @@ async function manejarMensaje(sock, msg) {
       if (!packA) { await enviar(sock, remoteJid, `📦 Ese pack no existe. Crea uno con ${PREFIX}newpack [nombre]`); break; }
       const encontradoA = buscarMediaMensaje(msg);
       let bufferA = null;
-      if (encontradoA) bufferA = await descargarMediaMensaje(encontradoA.media, encontradoA.tipo);
+      if (encontradoA) bufferA = await descargarMediaMensaje(encontradoA.media, encontradoA.tipo, sock, msg);
       if (!bufferA) { await enviar(sock, remoteJid, `📦 Responde a una imagen/video/sticker con ${PREFIX}addsticker ${idPackA}`); break; }
       const webpA = await aSticker(bufferA);
       packA.stickers.push(webpA.toString('base64'));
