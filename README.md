@@ -187,25 +187,75 @@ npm start
 >
 > Para 24/7 de verdad usa Termux con el teléfono encendido o un VPS/Docker (sección siguiente).
 
-## ☁️ Instalación en la nube 24/7 (Docker)
+## 🐳 Despliegue con Docker (servidor 24/7)
 
-Requisitos: un servidor/VPS con Docker, o cualquier plataforma que ejecute Docker (Railway, Render, Fly.io, Hetzner, DigitalOcean…).
+El bot incluye un `Dockerfile` listo para producción y un `docker-compose.yml` para levantarlo en un solo comando. La imagen ya trae todo instalado: **Node.js 22, ffmpeg, ImageMagick, Python y yt-dlp** (no necesitas instalar dependencias del sistema a mano).
+
+**Requisitos:** un servidor/VPS con Docker, o cualquier plataforma que ejecute Docker (Railway, Render, Fly.io, Hetzner, DigitalOcean…).
+
+### Opción A — Docker Compose (recomendado)
 
 ```bash
+git clone https://github.com/Commander-X777/Arima-Kishou-Bot.git
+cd Arima-Kishou-Bot
+docker compose up -d --build
+docker compose logs -f
+```
+
+La primera vez verás en los logs el **código de 8 dígitos**. Vínculalo desde tu teléfono: **WhatsApp → ⋮ → Dispositivos vinculados → Vincular un dispositivo → Vincular con número de teléfono**.
+
+Para detenerlo (la sesión se conserva):
+
+```bash
+docker compose down
+```
+
+Para actualizarlo:
+
+```bash
+git pull
+docker compose up -d --build
+```
+
+### Opción B — Docker directo
+
+```bash
+git clone https://github.com/Commander-X777/Arima-Kishou-Bot.git
+cd Arima-Kishou-Bot
 docker build -t arima-kishou .
-docker run -d --name arima-kishou \
-  --restart unless-stopped \
+docker run -d --name arima-kishou --restart unless-stopped \
   -v $(pwd)/session:/app/session \
   -v $(pwd)/data:/app/data \
+  -e BOT_NUMBER=5215512345678 \
   arima-kishou
 docker logs -f arima-kishou
 ```
 
-> ⚠️ **Persiste la sesión y la base de datos**: monta volúmenes en `/app/session` y `/app/data`. Sin esto, cada reinicio pedirá volver a vincular.
->
-> En el primer arranque puedes pasar el número por variable de entorno: `-e BOT_NUMBER=5215512345678`
+> - `BOT_NUMBER` es opcional: solo sirve para pedir el código de vinculación sin teclear el número. Puedes quitarlo después de vincular.
+> - El bot **no expone ningún puerto**: no necesita abrir firewall ni configurar dominios, solo se conecta saliente a WhatsApp.
+
+### ⚠️ Persistencia (muy importante)
+
+La vinculación de WhatsApp vive en `/app/session` y la base de datos en `/app/data`. **Monta siempre esos volúmenes** (ya vienen en el `docker-compose.yml`). Sin ellos, cada reinicio del contenedor pedirá volver a vincular el número.
+
+**No borres `session/`** o tendrás que vincular de nuevo.
+
+### Comandos útiles de Docker
+
+```bash
+docker logs -f arima-kishou        # ver logs en vivo (código de vinculación)
+docker restart arima-kishou        # reiniciar el bot
+docker ps                          # ver contenedores corriendo
+docker compose down                # detener todo (conserva sesión y datos)
+docker image prune -f              # limpiar imágenes viejas
+```
+
+### Plataformas con `Dockerfile` automático
+
+En **Railway / Render / Fly.io** basta con subir este repositorio y detectar el `Dockerfile`. Solo recuerda montar un **volumen persistente** en `/app/session` y otro en `/app/data` (en Railway: *Settings → Volumes*).
 
 ---
+
 
 ## 📁 Archivos del proyecto
 
@@ -222,7 +272,9 @@ docker logs -f arima-kishou
 | `lib/image.js` | Generación de imágenes con IA (`.img`, `.nano`) |
 | `lib/sticker.js` | Stickers con/sin audio (ffmpeg/ImageMagick) |
 | `package.json` | Dependencias (`@whiskeysockets/baileys` v7, `pino`, `dotenv`) |
-| `Dockerfile` | Imagen lista para la nube 24/7 |
+| `Dockerfile` | Imagen Docker 24/7 (Node 22 + ffmpeg + ImageMagick + yt-dlp) |
+| `docker-compose.yml` | Despliegue 24/7 con `docker compose up -d --build` |
+| `.dockerignore` | Excluye `session/`, `node_modules/` y `.env` del build |
 | `start.sh` | Arranque con auto-reinicio (Termux/Linux) |
 | `assets/menu.jpg` | Imagen que aparece en el menú |
 | `assets/bienvenida.mp4` | Vídeo que manda el bot al entrar a un grupo como admin |
